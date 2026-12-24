@@ -514,14 +514,16 @@
   }
 
   function findSimilar(friendId, dir, text) {
-    var list = getState().messages.filter(function (m) { return m.friendId === friendId && m.dir === dir; });
+    var list = getState().messages.filter(function (m) { return m.friendId === friendId; });
     var best = null, bestScore = 0;
     list.forEach(function (m) {
       var s = similarity(m.text, text);
+      // نفس النص باتجاه تاني يبقى تكرار محتمل كمان
+      if (m.dir !== dir) s = s * 0.98;
       if (s > bestScore) { bestScore = s; best = m; }
     });
     if (best && (bestScore >= 0.82 || norm(best.text) === norm(text))) {
-      return { message: best, score: bestScore };
+      return { message: best, score: bestScore, otherDirection: best.dir !== dir };
     }
     return null;
   }

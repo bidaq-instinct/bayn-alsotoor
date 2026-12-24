@@ -505,6 +505,8 @@
       '<a class="btn btn-ghost" href="#/friend/' + esc(f.id) + '/log">السجل (' + st.count + ')</a>' +
       '</div>';
 
+    html += rhythmHTML(f);
+
     html += '<section class="block"><div class="block-head"><h2>معلومات</h2>' +
       '<a class="link" href="#/friends/new?id=' + esc(f.id) + '">تعديل</a></div>' +
       '<div class="card"><dl class="kv">' +
@@ -545,7 +547,7 @@
       html += '<div class="card"><p class="small">التحليل بيتولد من رسائل الصديق دي، وبيربط كل استنتاج بالرسالة اللي جاية منه.</p>' +
         '<div id="ai-status" class="mt-8"></div>' +
         (st.count ? '<div class="stack mt-14">' +
-          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل كل الرسائل (' + st.count + ')</button>' +
+          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل ' + (st.count > 40 ? 'آخر ٤٠ رسالة' : 'كل الرسائل (' + st.count + ')') + '</button>' +
           (st.count > 10 ? '<button class="btn btn-ghost btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="recent">حلّل آخر ١٠ رسائل</button>' : '') +
           '</div>' : '<p class="hint mt-8">ضيف رسائل الأول.</p>') +
         '</div>';
@@ -558,6 +560,47 @@
       '<div class="row-sub">هيتحذف الملف وكل رسائله وملاحظاته. مفيش رجوع إلا من نسخة احتياطية.</div></div></button></section>';
 
     return html;
+  }
+
+  function rhythmHTML(f) {
+    var msgs = S.messagesFor(f.id, { order: 'asc' });
+    var now = new Date();
+    var keys = [], labels = [];
+    var shortNames = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+    for (var i = 5; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      keys.push(d.getFullYear() + '-' + pad2(d.getMonth() + 1));
+      labels.push(shortNames[d.getMonth()]);
+    }
+    var buckets = keys.map(function (k) { return { k: k, in: 0, out: 0 }; });
+    var total = 0;
+    msgs.forEach(function (m) {
+      for (var j = 0; j < buckets.length; j++) {
+        if (buckets[j].k === m.date.slice(0, 7)) {
+          if (m.dir === 'in') buckets[j].in++; else buckets[j].out++;
+          total++;
+          break;
+        }
+      }
+    });
+    var max = 1;
+    buckets.forEach(function (b) { if (b.in + b.out > max) max = b.in + b.out; });
+    var bars = buckets.map(function (b, idx) {
+      var h = Math.round(((b.in + b.out) / max) * 46);
+      var hin = (b.in + b.out) ? Math.round((b.in / (b.in + b.out)) * h) : 0;
+      var hout = h - hin;
+      return '<div class="rh-col" title="' + esc(b.k) + ': ' + b.in + ' واردة، ' + b.out + ' صادرة">' +
+        '<div class="rh-bar">' +
+        (hout > 0 ? '<span class="rh-out" style="height:' + hout + 'px"></span>' : '') +
+        (hin > 0 ? '<span class="rh-in" style="height:' + hin + 'px"></span>' : '') +
+        (h === 0 ? '<span class="rh-zero"></span>' : '') +
+        '</div>' +
+        '<span class="rh-label">' + esc(labels[idx]) + '</span>' +
+        '</div>';
+    }).join('');
+    return '<section class="block"><div class="block-head"><h2>إيقاع المراسلات</h2><span class="count">آخر ٦ شهور · ' + total + ' رسالة</span></div>' +
+      '<div class="card"><div class="rhythm">' + bars + '</div>' +
+      '<div class="rh-key"><span><i class="dot dot-in"></i>واردة</span><span><i class="dot dot-out"></i>صادرة</span></div></div></section>';
   }
 
   /* ---------- سجل الرسائل ---------- */
@@ -678,7 +721,7 @@
       '<div class="hint" id="af-count">0 حرف</div></div>' +
       '<div id="dup-warning"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">احفظ الرسالة</button>' +
-      '<p class="hint center">الصور واستخراج النص بيتضافوا في المرحلة الثانية.</p>' +
+      '<p class="hint center">عندك رسالة في صورة؟ استخدم تبويب «صورة/ملف» فوق.</p>' +
       '</form>';
     return html;
   }
@@ -709,7 +752,8 @@
     openSheet({
       html: '<h2>قبل ما نبعت لمزود الذكاء الاصطناعي</h2>' +
         '<p class="sheet-desc">عشان نعمل الاستخراج والملخصات، هنبعت النص (أو صورة الرسالة) لـ' + esc(providerName) + ' بمفتاحك إنت.</p>' +
-        '<div class="card legal"><p>اللي بيتبعت: نص الرسائل أو الصورة اللي اخترتها، وسياق قليل حوالينها.</p>' +
+        '<div class="card legal"><p>اللي بيتبعت بالظبط:</p>' +
+        '<p>ملخص المحادثة: آخر ٤٠ رسالة. اقتراح الرد: آخر ٢٠ رسالة. ملف الأسلوب: آخر ٣٠ رسالة صادرة منك. استخراج النص: الصورة أو الملف اللي اخترته بس.</p>' +
         '<p>اللي مش بيتبعت: مفيش أي حاجة تانية من بياناتك، ومفيش أي حاجة بتتبعت غير لما تضغط بنفسك.</p>' +
         '<p>المفتاح محفوظ على جهازك بس.</p></div>' +
         '<div class="sheet-actions">' +
@@ -878,7 +922,7 @@
         '<p>التحليل بيتولد من الرسائل اللي إنت أضفتها، وبيربط كل استنتاج بالرسالة اللي جاية منه.</p>' +
         '<div id="ai-status" class="mt-14"></div>' +
         (st.count ? '<div class="empty-actions">' +
-          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل كل الرسائل (' + st.count + ')</button>' +
+          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل ' + (st.count > 40 ? 'آخر ٤٠ رسالة' : 'كل الرسائل (' + st.count + ')') + '</button>' +
           (st.count > 10 ? '<button class="btn btn-ghost btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="recent">آخر ١٠ رسائل بس</button>' : '') +
           '</div>' : '<p class="small muted mt-14">ضيف رسائل الأول.</p>') + '</div>';
     }
@@ -1634,7 +1678,7 @@
     if (!f) return;
     var all = S.messagesFor(friendId, { order: 'asc' });
     if (!all.length) { toast('مفيش رسائل لتحليلها', 'error'); return; }
-    var msgs = scope === 'recent' ? all.slice(-10) : all;
+    var msgs = scope === 'recent' ? all.slice(-10) : all.slice(-40);
     withAI(function (cfg) {
       setBusy(true, 'بحلّل ' + msgs.length + ' رسالة…');
       AI.analyzeConversation(cfg, f, msgs).then(function (res) {
@@ -1671,14 +1715,14 @@
     if (samples.length < 1) { toast('مفيش رسائل صادرة منك', 'error'); return; }
     withAI(function (cfg) {
       setBusy(true, 'بقرأ أسلوبك من ' + samples.length + ' رسالة…');
-      AI.analyzeStyle(cfg, samples.slice(-40)).then(function (res) {
+      AI.analyzeStyle(cfg, samples.slice(-30)).then(function (res) {
         var prev = S.getStyle();
         S.saveStyle({
           summary: res.summary,
           traits: res.traits,
           generatedAt: new Date().toISOString(),
           model: cfg.model,
-          sampleCount: samples.slice(-40).length,
+          sampleCount: samples.slice(-30).length,
           disabled: prev ? prev.disabled : false,
           excluded: prev ? prev.excluded : []
         });
@@ -1710,8 +1754,8 @@
     var f = S.getFriend(m.friendId);
     var ctx = S.messagesFor(m.friendId, { order: 'asc' }).filter(function (x) {
       return S.compareMessages(x, m) < 0;
-    }).slice(-4).map(function (x) {
-      return (x.dir === 'in' ? 'الصديق' : 'المستخدم') + ': ' + x.text.slice(0, 400);
+    }).slice(-20).map(function (x) {
+      return (x.dir === 'in' ? 'الصديق' : 'المستخدم') + ': ' + x.text.slice(0, 300);
     }).join('\n');
     ui.reply = ui.reply || {};
     withAI(function (cfg) {
@@ -2008,8 +2052,11 @@
   function showDuplicate(dup) {
     var box = document.getElementById('dup-warning');
     if (!box) return;
+    var dirNote = dup.otherDirection
+      ? 'نفس النص موجود مسجّل باتجاه تاني (' + (dup.message.dir === 'in' ? 'واردة' : 'صادرة') + ') بتاريخ ' + esc(fmtDate(dup.message.date)) + '.'
+      : 'في رسالة ' + (dup.message.dir === 'in' ? 'واردة' : 'صادرة') + ' بنفس المعنى بتاريخ ' + esc(fmtDate(dup.message.date)) + '.';
     box.innerHTML = '<div class="warn-card"><b>الرسالة دي ممكن تكون مضافة قبل كده</b>' +
-      'في رسالة ' + (dup.message.dir === 'in' ? 'واردة' : 'صادرة') + ' بنفس المعنى بتاريخ ' + esc(fmtDate(dup.message.date)) + ':' +
+      dirNote +
       '<div class="quote" dir="auto">' + esc(dup.message.text.slice(0, 220)) + '</div>' +
       '<div class="warn-actions">' +
       '<button type="button" class="btn btn-sm btn-ghost" data-act="force-save">احفظ على أي حال</button>' +
@@ -2119,7 +2166,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js?v=9').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=10').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

@@ -645,7 +645,7 @@
       html += '<div class="card mt-14">' +
         '<p class="small">ارفع لقطة شاشة للرسالة أو ملف PDF أو ملف نصي، والتطبيق يستخرج النص. مفيش حاجة بتتحفظ غير بعد ما تراجعها وتوافق.</p>' +
         '<label class="btn btn-primary btn-block mt-14" style="cursor:pointer">اختر صورة أو ملف' +
-        '<input type="file" id="media-file" accept="image/*,application/pdf,.txt,text/plain" class="sr-only"></label>' +
+        '<input type="file" id="media-file" accept="image/*,application/pdf,.txt,text/plain" class="sr-only" onchange="window.__pickMedia && window.__pickMedia(this)"></label>' +
         '<p class="hint mt-8">الصورة بتتصغّر قبل الإرسال. الملف النصي بيتقرأ على جهازك من غير أي إرسال.</p>' +
         '<div id="ai-status" class="mt-8"></div>' +
         '</div>';
@@ -726,6 +726,8 @@
   function ensureAI(onReady) {
     var cfg = AI.config(S.aiSettings());
     if (!cfg.key) {
+      var st0 = document.getElementById('ai-status');
+      if (st0) st0.innerHTML = '<p class="hint">محتاج مفتاح ذكاء اصطناعي الأول.</p>';
       openSheet({
         html: '<h2>محتاج مفتاح الذكاء الاصطناعي</h2>' +
           '<p class="sheet-desc">الاستخراج والملخصات بيشتغلوا بمفتاحك إنت. تقدر تجيب مفتاح مجاني من Google AI Studio وتحطه في الإعدادات.</p>' +
@@ -748,6 +750,18 @@
     ui.pending = data;
     go('#/review');
   }
+
+  window.__pickMedia = function (input) {
+    try {
+      var f = input && input.files && input.files[0];
+      if (!f) { toast('مفيش ملف اتقرأ. جرّب تاني.', 'error'); return; }
+      var el = document.getElementById('ai-status');
+      if (el) el.innerHTML = '<div class="ai-busy"><span class="spinner"></span><span>بجهّز الملف…</span></div>';
+      handleMediaFile(f);
+    } catch (e) {
+      toast('حصلت مشكلة: ' + (e.message || ''), 'error');
+    }
+  };
 
   function handleMediaFile(file) {
     var name = (file && file.name) || '';
@@ -2105,7 +2119,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js?v=8').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=9').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

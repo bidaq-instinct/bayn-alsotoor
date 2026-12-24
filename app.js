@@ -2105,7 +2105,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js?v=7').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=8').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

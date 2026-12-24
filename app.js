@@ -618,7 +618,7 @@
       '<button class="icon-btn" data-act="edit-message" data-id="' + esc(m.id) + '" aria-label="تعديل الرسالة">' + icon('edit') + '</button>' +
       '<button class="icon-btn danger" data-act="delete-message" data-id="' + esc(m.id) + '" aria-label="حذف الرسالة">' + icon('trash') + '</button>' +
       '</div></div>' +
-      '<div class="msg-body' + (long ? ' is-clamped' : '') + '">' + esc(m.text) + '</div>' +
+      '<div class="msg-body' + (long ? ' is-clamped' : '') + '" dir="auto">' + esc(m.text) + '</div>' +
       (long ? '<button class="link msg-more" data-act="expand" data-id="' + esc(m.id) + '">اقرأ الباقي</button>' : '') +
       (m.summary ? '<div class="msg-summary"><span class="ai-tag">ملخص آلي</span>' + esc(m.summary.text) +
         '<button class="link small" data-act="clear-msg-summary" data-id="' + esc(m.id) + '">امسح</button></div>' : '') +
@@ -674,7 +674,7 @@
       '<div class="field"><label for="af-time">الوقت (اختياري)</label><input id="af-time" name="time" type="time"></div>' +
       '</div>' +
       '<div class="field"><label for="af-text">نص الرسالة</label>' +
-      '<textarea id="af-text" name="text" rows="9" required placeholder="الصق نص الرسالة هنا…"></textarea>' +
+      '<textarea id="af-text" name="text" rows="9" dir="auto" required placeholder="الصق نص الرسالة هنا…"></textarea>' +
       '<div class="hint" id="af-count">0 حرف</div></div>' +
       '<div id="dup-warning"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">احفظ الرسالة</button>' +
@@ -826,7 +826,7 @@
       '<input id="rv-date" name="date" type="date" value="' + esc(p.date || '') + '" required></div>' +
       '<div class="field"><label for="rv-time">الوقت (اختياري)</label><input id="rv-time" name="time" type="time"></div></div>' +
       '<div class="field"><label for="rv-text">النص</label>' +
-      '<textarea id="rv-text" name="text" rows="12" required>' + esc(p.text) + '</textarea></div>' +
+      '<textarea id="rv-text" name="text" rows="12" dir="auto" required>' + esc(p.text) + '</textarea></div>' +
       (p.topics && p.topics.length ? '<p class="hint">مواضيع مقترحة: ' + esc(p.topics.join('، ')) + '</p>' : '') +
       (p.imageDataUrl ? '<label class="check"><input type="checkbox" name="keepImage"> احتفظ بالصورة الأصلية على الجهاز</label>' : '') +
       '<div id="dup-warning"></div>' +
@@ -841,7 +841,8 @@
     if (!id) return '';
     var m = S.getMessage(id);
     if (!m) return '';
-    return '<a class="link small" href="#/friend/' + esc(friendId) + '/log?m=' + esc(id) + '">المصدر · ' + esc(fmtDate(m.date)) + '</a>';
+    var fid = friendId || m.friendId;
+    return '<a class="link small" href="#/friend/' + esc(fid) + '/log?m=' + esc(id) + '">المصدر · ' + esc(fmtDate(m.date)) + '</a>';
   }
 
   function traitCard(friendId, t, kind) {
@@ -998,7 +999,7 @@
 
     var html = '<div class="card mt-8"><div class="block-head"><h2>الرسالة الواردة</h2>' +
       '<a class="link" href="#/friend/' + esc(m.friendId) + '/log?m=' + esc(m.id) + '">افتح في السجل</a></div>' +
-      '<p class="small msg-quote">' + esc(m.text) + '</p>' +
+      '<p class="small msg-quote" dir="auto">' + esc(m.text) + '</p>' +
       '<p class="hint mt-8">' + esc((f ? f.name : '') + ' · ' + fmtDate(m.date)) + '</p></div>';
 
     html += '<div class="card mt-14">' +
@@ -1018,7 +1019,7 @@
 
     if (r.text) {
       html += '<div class="card mt-14"><div class="block-head"><h2>الرد المقترح</h2><span class="count">قابل للتعديل</span></div>' +
-        '<textarea id="reply-text" rows="8">' + esc(r.text) + '</textarea>' +
+        '<textarea id="reply-text" rows="8" dir="auto">' + esc(r.text) + '</textarea>' +
         '<div class="chips mt-14">' +
         '<button class="chip" data-act="copy-reply">انسخ</button>' +
         '<button class="chip" data-act="suggest-reply" data-id="' + esc(m.id) + '">بديل</button>' +
@@ -1207,7 +1208,7 @@
       '<option value="gemini"' + (ai.provider === 'gemini' ? ' selected' : '') + '>Google Gemini (مفتاح مجاني من AI Studio)</option>' +
       '<option value="openai"' + (ai.provider === 'openai' ? ' selected' : '') + '>OpenAI-compatible (OpenRouter / Groq / غيرهم)</option>' +
       '</select></div>' +
-      '<div class="field mt-14"><label for="ai-model">الموديل</label><input id="ai-model" type="text" value="' + esc(ai.model || '') + '" placeholder="gemini-2.5-flash"></div>' +
+      '<div class="field mt-14"><label for="ai-model">الموديل</label><input id="ai-model" type="text" value="' + esc(ai.model || '') + '" placeholder="gemini-3.5-flash"></div>' +
       (ai.provider === 'openai' ? '<div class="field mt-14"><label for="ai-base">عنوان الخدمة</label><input id="ai-base" type="url" value="' + esc(ai.baseUrl || '') + '" placeholder="https://openrouter.ai/api/v1"></div>' : '') +
       '<div class="field mt-14"><label for="ai-key">المفتاح</label><input id="ai-key" type="password" autocomplete="off" value="' + (ai.key ? '••••••••' : '') + '" placeholder="الصق المفتاح هنا"></div>' +
       '<label class="check mt-8"><input type="checkbox" id="ai-remember"' + (ai.remember !== false ? ' checked' : '') + '> احفظ المفتاح على الجهاز</label>' +
@@ -1296,7 +1297,7 @@
         '<label class="seg-item"><input type="radio" name="dir" value="out"' + (m.dir === 'out' ? ' checked' : '') + '><span>صادرة</span></label>' +
         '</div></div>' +
         '<div class="field"><label for="em-date">التاريخ</label><input id="em-date" name="date" type="date" value="' + esc(m.date) + '" required></div>' +
-        '<div class="field"><label for="em-text">النص</label><textarea id="em-text" name="text" rows="8" required>' + esc(m.text) + '</textarea></div>' +
+        '<div class="field"><label for="em-text">النص</label><textarea id="em-text" name="text" rows="8" dir="auto" required>' + esc(m.text) + '</textarea></div>' +
         '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">احفظ التعديل</button>' +
         '<button class="btn btn-ghost btn-block" type="button" data-act="close-sheet">إلغاء</button></div>' +
         '</form>'
@@ -1311,7 +1312,7 @@
       html: '<h2>' + (note ? 'تعديل ملاحظة' : 'ملاحظة جديدة') + '</h2>' +
         '<p class="sheet-desc">' + esc(f.name) + '</p>' +
         '<form data-form="save-note" data-id="' + esc(friendId) + '" data-note="' + esc(noteId || '') + '" class="form">' +
-        '<div class="field"><textarea name="text" rows="4" required placeholder="مثال: قال إنه بدأ يتعلم التصوير.">' + esc(note ? note.text : '') + '</textarea></div>' +
+        '<div class="field"><textarea name="text" rows="4" dir="auto" required placeholder="مثال: قال إنه بدأ يتعلم التصوير.">' + esc(note ? note.text : '') + '</textarea></div>' +
         '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">احفظ</button>' +
         '<button class="btn btn-ghost btn-block" type="button" data-act="close-sheet">إلغاء</button></div></form>'
     });

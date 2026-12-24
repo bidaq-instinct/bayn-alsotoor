@@ -101,7 +101,7 @@
       settings: {
         logOrder: 'desc',
         introDismissed: false,
-        ai: { provider: 'gemini', model: 'gemini-2.5-flash', baseUrl: '', key: '', remember: true, consent: false }
+        ai: { provider: 'gemini', model: 'gemini-3.5-flash', baseUrl: '', key: '', remember: true, consent: false }
       }
     };
   }
@@ -257,7 +257,7 @@
     out.createdAt = s.createdAt || out.createdAt;
     out.updatedAt = s.updatedAt || out.updatedAt;
     out.settings = Object.assign(out.settings, s.settings && typeof s.settings === 'object' ? s.settings : {});
-    out.settings.ai = Object.assign({ provider: 'gemini', model: 'gemini-2.5-flash', baseUrl: '', key: '', remember: true, consent: false }, out.settings.ai || {});
+    out.settings.ai = Object.assign({ provider: 'gemini', model: 'gemini-3.5-flash', baseUrl: '', key: '', remember: true, consent: false }, out.settings.ai || {});
     var ids = {};
     (Array.isArray(s.friends) ? s.friends : []).forEach(function (f) {
       var clean = sanitizeFriend(f);

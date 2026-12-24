@@ -7,7 +7,7 @@
   var TIMEOUT = 90000;
 
   var DEFAULT_MODELS = {
-    gemini: 'gemini-2.5-flash',
+    gemini: 'gemini-3.5-flash-lite',
     openai: 'gpt-4o-mini'
   };
 
@@ -21,6 +21,16 @@
       Object.keys(opts || {}).forEach(function (k) { o[k] = opts[k]; });
       if (ctrl) o.signal = ctrl.signal;
       fetch(url, o).then(function (res) {
+        if ((res.status === 429 || res.status >= 500) && !opts.__retried) {
+          clearTimeout(timer);
+          return new Promise(function (r) { setTimeout(r, 1800); })
+            .then(function () {
+              var o2 = {}; Object.keys(o).forEach(function (k) { o2[k] = o[k]; });
+              o2.__retried = true;
+              return fetchJSON(url, o2, ms);
+            })
+            .then(resolve, reject);
+        }
         return res.text().then(function (txt) {
           clearTimeout(timer);
           var data = null;
@@ -29,7 +39,8 @@
             var msg = data && data.error && (data.error.message || data.error.status);
             if (res.status === 401 || res.status === 403) msg = 'المفتاح مرفوض أو مش مسموح له بالخدمة.';
             else if (res.status === 429) msg = 'خلصت الحصة المجانية أو في حد أقصى للطلبات دلوقتي. جرّب بعد شوية.';
-            else if (res.status === 404) msg = 'الموديل مش موجود بالاسم ده عند المزود.';
+            else if (res.status === 404) msg = 'الموديل ده مش متاح على مفتاحك أو اتقفل. جرّب موديل تاني من الإعدادات.';
+            else if (res.status >= 500) msg = 'المزود مشغول دلوقتي. جرّب تاني بعد شوية.';
             reject(err(msg || ('فشل الاتصال بالمزود (' + res.status + ')')));
             return;
           }
@@ -72,7 +83,7 @@
       contents: [{ role: 'user', parts: parts }],
       generationConfig: {
         temperature: (opts && opts.temperature != null) ? opts.temperature : 0.25,
-        maxOutputTokens: (opts && opts.maxTokens) || 2048,
+        maxOutputTokens: (opts && opts.maxTokens) || 4096,
         responseMimeType: 'application/json'
       }
     };
@@ -167,7 +178,7 @@
   function extractImage(cfg, dataUrl) {
     var m = /^data:([^;]+);base64,(.*)$/.exec(dataUrl || '');
     if (!m) return Promise.reject(err('الصورة مش مقروءة.'));
-    return ask(cfg, EXTRACT_PROMPT, { mime: m[1], data: m[2] }, { maxTokens: 3000 })
+    return ask(cfg, EXTRACT_PROMPT, { mime: m[1], data: m[2] }, { maxTokens: 5000 })
       .then(function (txt) { return normalizeExtraction(parseJSON(txt)); });
   }
 
@@ -177,7 +188,7 @@
     }
     var m = /^data:([^;]+);base64,(.*)$/.exec(dataUrl || '');
     if (!m) return Promise.reject(err('الملف مش مقروء.'));
-    return ask(cfg, EXTRACT_PROMPT, { mime: 'application/pdf', data: m[2] }, { maxTokens: 4000, timeout: 120000 })
+    return ask(cfg, EXTRACT_PROMPT, { mime: 'application/pdf', data: m[2] }, { maxTokens: 8000, timeout: 120000 })
       .then(function (txt) { return normalizeExtraction(parseJSON(txt)); });
   }
 
@@ -187,7 +198,7 @@
       'التاريخ: ' + msg.date + '\n' +
       'النص:\n"""\n' + msg.text.slice(0, 6000) + '\n"""\n' +
       'أعد JSON فقط: {"summary": "..."}';
-    return ask(cfg, prompt, null, { maxTokens: 500 }).then(function (txt) {
+    return ask(cfg, prompt, null, { maxTokens: 2000 }).then(function (txt) {
       var obj = parseJSON(txt);
       var s = String(obj.summary || '').trim();
       if (!s) throw err('الملخص رجع فاضي. جرّب تاني.');
@@ -218,7 +229,7 @@
       '- كل حاجة بالعربي، مختصرة وواضحة.\n\n' +
       'الرسائل (' + messages.length + '):\n' + lines;
 
-    return ask(cfg, prompt, null, { maxTokens: 4000, timeout: 120000 }).then(function (txt) {
+    return ask(cfg, prompt, null, { maxTokens: 8000, timeout: 120000 }).then(function (txt) {
       var obj = parseJSON(txt);
       var valid = {};
       messages.forEach(function (m) { valid[m.id] = true; });
@@ -242,7 +253,7 @@
   }
 
   function test(cfg) {
-    return ask(cfg, 'أعد JSON فقط: {"ok": true, "note": "تم الاتصال"}', null, { maxTokens: 100, temperature: 0 })
+    return ask(cfg, 'أعد JSON فقط: {"ok": true, "note": "تم الاتصال"}', null, { maxTokens: 600, temperature: 0 })
       .then(function (txt) {
         var obj = parseJSON(txt);
         return obj && obj.ok ? 'الاتصال شغال والمفتاح مقبول.' : 'الاتصال شغال.';
@@ -277,7 +288,7 @@
       '- كل خاصية لازم تكون مربوطة برسالة أو أكتر من الرسائل المعطاة (استخدم الـid زي ما هو).\n' +
       '- اوصف الأسلوب الظاهر في النص فقط. مفيش تفسير نفسي ولا أحكام على الشخصية.\n\n' +
       'الرسائل الصادرة (' + samples.length + '):\n' + lines;
-    return ask(cfg, prompt, null, { maxTokens: 2500, timeout: 120000 }).then(function (txt) {
+    return ask(cfg, prompt, null, { maxTokens: 5000, timeout: 120000 }).then(function (txt) {
       var obj = parseJSON(txt);
       var valid = {};
       samples.forEach(function (m) { valid[m.id] = true; });
@@ -304,7 +315,7 @@
       '- ممنوع أي تشخيص نفسي، وممنوع الجزم بنوايا أو مشاعر خفية، وممنوع أحكام قاطعة على شخصية أي طرف.\n' +
       '- كل حاجة بالعربي ومختصرة.\n\n' +
       'الرسائل (' + messages.length + '):\n' + lines;
-    return ask(cfg, prompt, null, { maxTokens: 4000, timeout: 120000 }).then(function (txt) {
+    return ask(cfg, prompt, null, { maxTokens: 8000, timeout: 120000 }).then(function (txt) {
       var obj = parseJSON(txt);
       var valid = {};
       messages.forEach(function (m) { valid[m.id] = true; });
@@ -339,7 +350,7 @@
       '\nالمطلوب: رد ' + length + '، نبرته ' + tone + '، بالعربي (أو بنفس لغة الرسالة لو كانت إنجليزي).\n' +
       'قواعد صارمة: ممنوع تخترع تفاصيل أو أحداث أو وعود مش موجودة في السياق. لو الرد محتاج معلومة مش موجودة، اسأل سؤال بدل ما تخترع. متوعدش بحاجة مش مذكورة.\n' +
       'أعد JSON فقط: {"reply":"..."}';
-    return ask(cfg, prompt, null, { maxTokens: 1200 }).then(function (txt) {
+    return ask(cfg, prompt, null, { maxTokens: 2000 }).then(function (txt) {
       var obj = parseJSON(txt);
       var r = String(obj.reply || '').trim();
       if (!r) throw err('الرد رجع فاضي. جرّب تاني.');
@@ -347,9 +358,12 @@
     });
   }
 
-  function generateIllustration(cfg, prompt, label) {
+  var IMAGE_MODELS = ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-2.5-flash-image'];
+
+  function generateIllustration(cfg, prompt, label, attempt) {
     if (!cfg.key) return Promise.reject(err('مفيش مفتاح محفوظ.'));
-    var model = cfg.imageModel || 'gemini-2.5-flash-image';
+    attempt = attempt || 0;
+    var model = cfg.imageModel || IMAGE_MODELS[attempt] || IMAGE_MODELS[IMAGE_MODELS.length - 1];
     var full = 'رسم توضيحي بسيط بألوان دافئة، بأسلوب رسم يدوي هادئ، من غير أي كتابة أو حروف داخل الصورة. الموضوع: ' + prompt;
     if (cfg.provider === 'gemini') {
       var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(cfg.key);
@@ -368,6 +382,11 @@
             }
           }
           throw err('الموديل رد من غير صورة. يمكن الموديل ده مش متاح على مفتاحك.');
+        }).catch(function (e) {
+          if (!cfg.imageModel && attempt < IMAGE_MODELS.length - 1 && /متاح|404|not found|not available/i.test(e.message || '')) {
+            return generateIllustration(cfg, prompt, label, attempt + 1);
+          }
+          throw e;
         });
     }
     return Promise.reject(err('توليد الرسومات محتاج مزود Gemini بموديل صور.'));

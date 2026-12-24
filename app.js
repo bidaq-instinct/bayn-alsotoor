@@ -735,9 +735,10 @@
       return null;
     }
     if (!cfg.consent) {
-      openConsentSheet(cfg, function () { onReady(cfg); });
+      openConsentSheet(cfg, function () { onReady(AI.config(S.aiSettings())); });
       return null;
     }
+    if (onReady) onReady(cfg);
     return cfg;
   }
 
@@ -2104,7 +2105,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js?v=6').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=7').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

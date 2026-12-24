@@ -363,7 +363,7 @@
           avatarHTML(f) +
           '<div class="row-main"><div class="row-title">' + esc(f ? f.name : '؟') +
           '<span class="badge ' + (m.dir === 'in' ? 'badge-in' : 'badge-out') + '">' + (m.dir === 'in' ? 'واردة' : 'صادرة') + '</span></div>' +
-          '<div class="row-sub">' + esc(m.text.slice(0, 90)) + '</div></div>' +
+          '<div class="row-sub" dir="auto">' + esc(m.text.slice(0, 90)) + '</div></div>' +
           '<div class="row-side">' + esc(fmtDate(m.date)) + '</div></a>';
       });
     }
@@ -620,7 +620,7 @@
       '</div></div>' +
       '<div class="msg-body' + (long ? ' is-clamped' : '') + '" dir="auto">' + esc(m.text) + '</div>' +
       (long ? '<button class="link msg-more" data-act="expand" data-id="' + esc(m.id) + '">اقرأ الباقي</button>' : '') +
-      (m.summary ? '<div class="msg-summary"><span class="ai-tag">ملخص آلي</span>' + esc(m.summary.text) +
+      (m.summary ? '<div class="msg-summary" dir="auto"><span class="ai-tag">ملخص آلي</span>' + esc(m.summary.text) +
         '<button class="link small" data-act="clear-msg-summary" data-id="' + esc(m.id) + '">امسح</button></div>' : '') +
       '</article>';
   }
@@ -847,9 +847,9 @@
 
   function traitCard(friendId, t, kind) {
     var conf = t.confidence === 'high' ? 'قوي' : t.confidence === 'low' ? 'محدود' : 'متوسط';
-    return '<div class="trait"><div class="trait-head"><b>' + esc(t.label) + '</b>' +
+    return '<div class="trait"><div class="trait-head"><b dir="auto">' + esc(t.label) + '</b>' +
       (kind === 'rel' ? '<span class="conf conf-' + esc(t.confidence || 'medium') + '">' + conf + '</span>' : '') + '</div>' +
-      (t.detail ? '<p class="small">' + esc(t.detail) + '</p>' : '') +
+      (t.detail ? '<p class="small" dir="auto">' + esc(t.detail) + '</p>' : '') +
       (t.evidenceIds && t.evidenceIds.length ? '<div class="trait-src">' + t.evidenceIds.slice(0, 3).map(function (id) { return srcLink(friendId, id); }).join(' ') + '</div>' : '') +
       '</div>';
   }
@@ -871,7 +871,7 @@
     var html = '<div id="ai-status"></div>';
     html += '<div class="card mt-8">' +
       '<div class="block-head"><h2>ملخص العلاقة</h2><span class="count">' + (a.messageCount || 0) + ' رسالة</span></div>' +
-      '<p>' + esc(a.summary || '') + '</p>' +
+      '<p dir="auto">' + esc(a.summary || '') + '</p>' +
       '<p class="hint mt-8">آخر تحديث ' + esc(relTime(a.generatedAt)) + ' · ' + esc(a.model || '') + '</p>' +
       '<div class="chips mt-14">' +
       '<button class="chip" data-act="edit-analysis-summary" data-id="' + esc(f.id) + '">عدّل الملخص</button>' +
@@ -882,8 +882,8 @@
     if (a.topics.length) {
       html += '<section class="block"><div class="block-head"><h2>المواضيع</h2><span class="count">' + a.topics.length + '</span></div><div class="list">';
       a.topics.forEach(function (t) {
-        html += '<div class="card"><b>' + esc(t.label) + '</b>' +
-          (t.note ? '<p class="small mt-8">' + esc(t.note) + '</p>' : '') +
+        html += '<div class="card"><b dir="auto">' + esc(t.label) + '</b>' +
+          (t.note ? '<p class="small mt-8" dir="auto">' + esc(t.note) + '</p>' : '') +
           '<div class="trait-src">' + t.messageIds.slice(0, 3).map(function (id) { return srcLink(f.id, id); }).join(' ') + '</div></div>';
       });
       html += '</div></section>';
@@ -894,7 +894,7 @@
       a.questions.forEach(function (q, i) {
         html += '<div class="card' + (q.answered ? ' is-done' : '') + '">' +
           '<div class="row" style="background:none;border:0;padding:0;cursor:default">' +
-          '<div class="row-main"><div class="small" style="font-weight:600">' + esc(q.text) + '</div>' +
+          '<div class="row-main"><div class="small" dir="auto" style="font-weight:600">' + esc(q.text) + '</div>' +
           '<div class="trait-src">' + srcLink(f.id, q.messageId) + '</div></div>' +
           '<button class="icon-btn" data-act="toggle-question" data-id="' + esc(f.id) + '" data-index="' + i + '" data-answered="' + (q.answered ? '1' : '0') + '" aria-label="' + (q.answered ? 'رجّعها مفتوحة' : 'علّمها اتجاوبت') + '">' +
           (q.answered ? '↺' : '✓') + '</button></div></div>';
@@ -905,7 +905,7 @@
     if (a.plans.length) {
       html += '<section class="block"><div class="block-head"><h2>خطط ووعود</h2><span class="count">' + a.plans.length + '</span></div><div class="list">';
       a.plans.forEach(function (p) {
-        html += '<div class="card"><div class="small" style="font-weight:600">' + esc(p.text) + '</div>' +
+        html += '<div class="card"><div class="small" dir="auto" style="font-weight:600">' + esc(p.text) + '</div>' +
           (p.status ? '<div class="hint mt-8">' + esc(p.status) + '</div>' : '') +
           '<div class="trait-src">' + srcLink(f.id, p.messageId) + '</div></div>';
       });
@@ -915,7 +915,7 @@
     if (a.highlights.length) {
       html += '<section class="block"><div class="block-head"><h2>أبرز اللحظات</h2></div><div class="timeline">';
       a.highlights.forEach(function (h) {
-        html += '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><p class="small">' + esc(h.text) + '</p>' +
+        html += '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><p class="small" dir="auto">' + esc(h.text) + '</p>' +
           '<div class="trait-src">' + srcLink(f.id, h.messageId) + '</div></div></div>';
       });
       html += '</div></section>';
@@ -976,7 +976,7 @@
       outMsgs.slice().reverse().slice(0, 30).forEach(function (m) {
         var f = S.getFriend(m.friendId);
         html += '<label class="sample"><input type="checkbox" data-act="style-sample" data-id="' + esc(m.id) + '"' + (ex[m.id] ? '' : ' checked') + '>' +
-          '<span class="sample-body"><span class="small">' + esc(m.text.slice(0, 120)) + '</span>' +
+          '<span class="sample-body"><span class="small" dir="auto">' + esc(m.text.slice(0, 120)) + '</span>' +
           '<span class="hint">' + esc((f ? f.name : '') + ' · ' + fmtDate(m.date)) + '</span></span></label>';
       });
       html += '</div></section>';
@@ -1082,7 +1082,7 @@
         var m = h.messageId ? S.getMessage(h.messageId) : null;
         html += '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body">' +
           '<div class="tl-date">' + esc(m ? fmtDate(m.date) : '') + '</div>' +
-          '<p class="small">' + esc(h.text) + '</p>' +
+          '<p class="small" dir="auto">' + esc(h.text) + '</p>' +
           (m ? '<a class="link small" href="#/friend/' + esc(f.id) + '/log?m=' + esc(m.id) + '">افتح الرسالة</a>' : '') +
           '</div></div>';
       });
@@ -1096,8 +1096,8 @@
       html += '<section class="block"><div class="block-head"><h2>خريطة المواضيع</h2></div>' + topicMapHTML(f.id, a.topics) + '</section>';
       html += '<section class="block"><div class="block-head"><h2>بطاقات المواضيع</h2></div><div class="list">';
       a.topics.forEach(function (t) {
-        html += '<div class="card"><b>' + esc(t.label) + '</b>' +
-          (t.note ? '<p class="small mt-8">' + esc(t.note) + '</p>' : '') +
+        html += '<div class="card"><b dir="auto">' + esc(t.label) + '</b>' +
+          (t.note ? '<p class="small mt-8" dir="auto">' + esc(t.note) + '</p>' : '') +
           '<div class="trait-src">' + t.messageIds.slice(0, 3).map(function (id) { return srcLink(f.id, id); }).join(' ') + '</div></div>';
       });
       html += '</div></section>';
@@ -1371,7 +1371,7 @@
       html += '<a class="note" style="text-decoration:none;color:inherit" href="#/friend/' + esc(m.friendId) + '/log">' +
         '<div class="note-body"><div class="small" style="font-weight:700">' + esc(f ? f.name : '؟') +
         ' <span class="badge ' + (m.dir === 'in' ? 'badge-in' : 'badge-out') + '">' + (m.dir === 'in' ? 'واردة' : 'صادرة') + '</span></div>' +
-        '<div>' + esc(m.text.slice(0, 160)) + '</div>' +
+        '<div dir="auto">' + esc(m.text.slice(0, 160)) + '</div>' +
         '<div class="note-meta">' + esc(fmtDate(m.date)) + '</div></div></a>';
     });
     html += '</div>';
@@ -1995,7 +1995,7 @@
     if (!box) return;
     box.innerHTML = '<div class="warn-card"><b>الرسالة دي ممكن تكون مضافة قبل كده</b>' +
       'في رسالة ' + (dup.message.dir === 'in' ? 'واردة' : 'صادرة') + ' بنفس المعنى بتاريخ ' + esc(fmtDate(dup.message.date)) + ':' +
-      '<div class="quote">' + esc(dup.message.text.slice(0, 220)) + '</div>' +
+      '<div class="quote" dir="auto">' + esc(dup.message.text.slice(0, 220)) + '</div>' +
       '<div class="warn-actions">' +
       '<button type="button" class="btn btn-sm btn-ghost" data-act="force-save">احفظ على أي حال</button>' +
       '<button type="button" class="btn btn-sm btn-ghost" data-act="close-dup">راجع النص</button>' +
@@ -2104,7 +2104,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js?v=4').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=6').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

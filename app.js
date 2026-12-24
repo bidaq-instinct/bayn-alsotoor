@@ -14,6 +14,8 @@
     homeQuery: '',
     addMode: 'message',
     addFriendId: null,
+    pending: null,
+    analyzeScope: 'all',
     lastPath: null
   };
 
@@ -181,6 +183,19 @@
       action = '<a class="icon-btn" href="#/add?friend=' + esc(data.friend ? data.friend.id : '') + '" aria-label="أضف رسالة">' + icon('plus') + '</a>';
     } else if (name === 'add') {
       title = '<div class="topbar-title">إضافة</div>';
+    } else if (name === 'insights') {
+      title = '<div class="topbar-title">التحليل<small>' + esc(data.friend ? data.friend.name : '') + '</small></div>';
+      action = '<a class="icon-btn" href="#/friend/' + esc(data.friend ? data.friend.id : '') + '/log" aria-label="السجل">' + icon('book') + '</a>';
+    } else if (name === 'review') {
+      title = '<div class="topbar-title">مراجعة الاستخراج</div>';
+    } else if (name === 'relationship') {
+      title = '<div class="topbar-title">أسلوب التواصل<small>' + esc(data.friend ? data.friend.name : '') + '</small></div>';
+    } else if (name === 'visual') {
+      title = '<div class="topbar-title">العرض البصري<small>' + esc(data.friend ? data.friend.name : '') + '</small></div>';
+    } else if (name === 'style') {
+      title = '<div class="topbar-title">ملف أسلوبي</div>';
+    } else if (name === 'reply') {
+      title = '<div class="topbar-title">مساعد الرد</div>';
     } else if (name === 'friendNew') {
       title = '<div class="topbar-title">' + (data.friend ? 'تعديل الصديق' : 'صديق جديد') + '</div>';
     }
@@ -195,6 +210,12 @@
     { p: /^\/friends\/new$/, name: 'friendNew' },
     { p: /^\/friend\/([^\/]+)$/, name: 'friend' },
     { p: /^\/friend\/([^\/]+)\/log$/, name: 'log' },
+    { p: /^\/friend\/([^\/]+)\/insights$/, name: 'insights' },
+    { p: /^\/review$/, name: 'review' },
+    { p: /^\/friend\/([^\/]+)\/style$/, name: 'relationship' },
+    { p: /^\/friend\/([^\/]+)\/visual$/, name: 'visual' },
+    { p: /^\/style$/, name: 'style' },
+    { p: /^\/reply$/, name: 'reply' },
     { p: /^\/add$/, name: 'add' },
     { p: /^\/settings$/, name: 'settings' }
   ];
@@ -240,7 +261,7 @@
     var route = matchRoute(path);
     var data = {};
 
-    if (route.name === 'friend' || route.name === 'log') {
+    if (route.name === 'friend' || route.name === 'log' || route.name === 'insights' || route.name === 'relationship' || route.name === 'visual') {
       data.friend = S.getFriend(route.params[0]);
     }
     if (route.name === 'friendNew') data.blank = true;
@@ -256,6 +277,12 @@
       case 'friendNew': html = viewFriendForm(data.friend || null); break;
       case 'friend': html = data.friend ? viewFriend(data.friend) : notFoundHTML('الصديق مش موجود'); break;
       case 'log': html = data.friend ? viewLog(data.friend) : notFoundHTML('الصديق مش موجود'); break;
+      case 'insights': html = data.friend ? viewInsights(data.friend) : notFoundHTML('الصديق مش موجود'); break;
+      case 'review': html = viewReview(); break;
+      case 'relationship': html = data.friend ? viewRelationship(data.friend) : notFoundHTML('الصديق مش موجود'); break;
+      case 'visual': html = data.friend ? viewVisual(data.friend) : notFoundHTML('الصديق مش موجود'); break;
+      case 'style': html = viewStyle(); break;
+      case 'reply': html = viewReply(); break;
       case 'add': html = viewAdd(); break;
       case 'settings': html = viewSettings(); break;
       default: html = notFoundHTML('الصفحة مش موجودة');
@@ -264,7 +291,17 @@
     document.getElementById('topbar').innerHTML = topbarHTML(route.name, data);
     var main = document.getElementById('main');
     main.innerHTML = html;
-    document.getElementById('tabs').innerHTML = tabsHTML(route.name === 'friend' ? 'friends' : route.name === 'log' ? 'friends' : route.name === 'friendNew' ? 'friends' : route.name);
+    var tabFor = (route.name === 'friend' || route.name === 'log' || route.name === 'friendNew' || route.name === 'insights' || route.name === 'relationship' || route.name === 'visual') ? 'friends' : route.name === 'style' ? 'settings' : route.name;
+    document.getElementById('tabs').innerHTML = tabsHTML(tabFor);
+
+    var qm = currentQuery().m;
+    if (route.name === 'log' && qm) {
+      var target = main.querySelector('[data-msg="' + qm.replace(/"/g, '') + '"]');
+      if (target) {
+        target.classList.add('is-target');
+        setTimeout(function () { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+      }
+    }
 
     var changed = ui.lastPath !== path;
     ui.lastPath = path;
@@ -300,7 +337,8 @@
     html += '<div class="stats">' +
       '<div class="stat"><b>' + st.friends + '</b><span>صديق</span></div>' +
       '<div class="stat"><b>' + st.messages + '</b><span>رسالة</span></div>' +
-      '<div class="stat"><b>' + st.incoming + ' / ' + st.outgoing + '</b><span>واردة / صادرة</span></div>' +
+      '<div class="stat"><b>' + st.incoming + '</b><span>واردة</span></div>' +
+      '<div class="stat"><b>' + st.outgoing + '</b><span>صادرة</span></div>' +
       '</div>';
 
     if (st.demoFriends) {
@@ -496,8 +534,23 @@
     }
     html += '</section>';
 
-    html += '<section class="block"><div class="block-head"><h2>الملخصات</h2><span class="count">المرحلة الثانية</span></div>' +
-      '<div class="card muted small">ملخص الرسائل والموضوعات والأسئلة المفتوحة هيتولد هنا في المرحلة الجاية، وهيكون مبني على الرسائل اللي إنت أضفتها بس.</div></section>';
+    html += '<section class="block"><div class="block-head"><h2>الملخصات والمواضيع</h2>' +
+      (f.analysis ? '<a class="link" href="#/friend/' + esc(f.id) + '/insights">افتح التحليل</a>' : '') + '</div>';
+    if (f.analysis) {
+      html += '<div class="card"><p class="small">' + esc((f.analysis.summary || '').slice(0, 220)) + (f.analysis.summary && f.analysis.summary.length > 220 ? '…' : '') + '</p>' +
+        '<div class="chips mt-8">' + (f.analysis.topics || []).slice(0, 5).map(function (t) { return '<span class="tag">' + esc(t.label) + '</span>'; }).join('') + '</div>' +
+        '<p class="hint mt-8">آخر تحديث ' + esc(relTime(f.analysis.generatedAt)) + ' · ' + (f.analysis.messageCount || 0) + ' رسالة</p>' +
+        '<a class="btn btn-ghost btn-block mt-8" href="#/friend/' + esc(f.id) + '/insights">الملخص والمواضيع والأسئلة</a></div>';
+    } else {
+      html += '<div class="card"><p class="small">التحليل بيتولد من رسائل الصديق دي، وبيربط كل استنتاج بالرسالة اللي جاية منه.</p>' +
+        '<div id="ai-status" class="mt-8"></div>' +
+        (st.count ? '<div class="stack mt-14">' +
+          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل كل الرسائل (' + st.count + ')</button>' +
+          (st.count > 10 ? '<button class="btn btn-ghost btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="recent">حلّل آخر ١٠ رسائل</button>' : '') +
+          '</div>' : '<p class="hint mt-8">ضيف رسائل الأول.</p>') +
+        '</div>';
+    }
+    html += '</section>';
 
     html += '<section class="block"><div class="block-head"><h2>إدارة الملف</h2></div>' +
       '<button class="set-item danger" data-act="delete-friend" data-id="' + esc(f.id) + '">' +
@@ -560,11 +613,15 @@
       '<span class="badge ' + (m.dir === 'in' ? 'badge-in' : 'badge-out') + '">' + (m.dir === 'in' ? 'واردة' : 'صادرة') + '</span>' +
       '<time class="msg-date" datetime="' + esc(m.date) + '">' + esc(fmtDate(m.date)) + (m.time ? ' · ' + esc(m.time) : '') + '</time>' +
       '<div class="msg-tools">' +
+      (m.dir === 'in' ? '<a class="icon-btn" href="#/reply?m=' + esc(m.id) + '" aria-label="اقترح ردًا">' + icon('mail') + '</a>' : '') +
+      '<button class="icon-btn" data-act="summarize-message" data-id="' + esc(m.id) + '" aria-label="لخّص الرسالة">' + icon('sparkle') + '</button>' +
       '<button class="icon-btn" data-act="edit-message" data-id="' + esc(m.id) + '" aria-label="تعديل الرسالة">' + icon('edit') + '</button>' +
       '<button class="icon-btn danger" data-act="delete-message" data-id="' + esc(m.id) + '" aria-label="حذف الرسالة">' + icon('trash') + '</button>' +
       '</div></div>' +
       '<div class="msg-body' + (long ? ' is-clamped' : '') + '">' + esc(m.text) + '</div>' +
       (long ? '<button class="link msg-more" data-act="expand" data-id="' + esc(m.id) + '">اقرأ الباقي</button>' : '') +
+      (m.summary ? '<div class="msg-summary"><span class="ai-tag">ملخص آلي</span>' + esc(m.summary.text) +
+        '<button class="link small" data-act="clear-msg-summary" data-id="' + esc(m.id) + '">امسح</button></div>' : '') +
       '</article>';
   }
 
@@ -578,10 +635,22 @@
         '<div class="empty-actions"><a class="btn btn-primary btn-block" href="#/friends/new">أضف صديق</a></div></div>';
     }
 
-    var html = '<div class="seg mt-8">' +
+    var html = '<div class="seg seg-3 mt-8">' +
       '<label class="seg-item"><input type="radio" name="addmode" value="message" data-act="add-mode"' + (ui.addMode === 'message' ? ' checked' : '') + '><span>رسالة</span></label>' +
-      '<label class="seg-item"><input type="radio" name="addmode" value="note" data-act="add-mode"' + (ui.addMode === 'note' ? ' checked' : '') + '><span>ملاحظة عن الصديق</span></label>' +
+      '<label class="seg-item"><input type="radio" name="addmode" value="media" data-act="add-mode"' + (ui.addMode === 'media' ? ' checked' : '') + '><span>صورة/ملف</span></label>' +
+      '<label class="seg-item"><input type="radio" name="addmode" value="note" data-act="add-mode"' + (ui.addMode === 'note' ? ' checked' : '') + '><span>ملاحظة</span></label>' +
       '</div>';
+
+    if (ui.addMode === 'media') {
+      html += '<div class="card mt-14">' +
+        '<p class="small">ارفع لقطة شاشة للرسالة أو ملف PDF أو ملف نصي، والتطبيق يستخرج النص. مفيش حاجة بتتحفظ غير بعد ما تراجعها وتوافق.</p>' +
+        '<label class="btn btn-primary btn-block mt-14" style="cursor:pointer">اختر صورة أو ملف' +
+        '<input type="file" id="media-file" accept="image/*,application/pdf,.txt,text/plain" class="sr-only"></label>' +
+        '<p class="hint mt-8">الصورة بتتصغّر قبل الإرسال. الملف النصي بيتقرأ على جهازك من غير أي إرسال.</p>' +
+        '<div id="ai-status" class="mt-8"></div>' +
+        '</div>';
+      return html;
+    }
 
     if (ui.addMode === 'note') {
       html += '<form class="form mt-14" data-form="add-note">' +
@@ -621,6 +690,472 @@
       state.friends.map(function (f) {
         return '<option value="' + esc(f.id) + '"' + (f.id === selected ? ' selected' : '') + '>' + esc(f.name) + (f.country ? ' — ' + esc(f.country) : '') + '</option>';
       }).join('') + '</select></div>';
+  }
+
+  /* ---------- الذكاء الاصطناعي: حالة وموافقة ---------- */
+
+  function setBusy(on, msg) {
+    var el = document.getElementById('ai-status');
+    if (el) {
+      el.innerHTML = on ? '<div class="ai-busy"><span class="spinner" aria-hidden="true"></span><span>' + esc(msg || 'شغال…') + '</span></div>' : '';
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="analyze"],[data-act="summarize-message"],[data-act="test-ai"],[data-act="build-style"],[data-act="analyze-relationship"],[data-act="suggest-reply"],[data-act="gen-illustration"]'), function (b) {
+      b.disabled = !!on;
+    });
+  }
+
+  function openConsentSheet(cfg, onOk) {
+    var providerName = cfg.provider === 'gemini' ? 'Google Gemini' : 'المزود اللي اخترته';
+    openSheet({
+      html: '<h2>قبل ما نبعت لمزود الذكاء الاصطناعي</h2>' +
+        '<p class="sheet-desc">عشان نعمل الاستخراج والملخصات، هنبعت النص (أو صورة الرسالة) لـ' + esc(providerName) + ' بمفتاحك إنت.</p>' +
+        '<div class="card legal"><p>اللي بيتبعت: نص الرسائل أو الصورة اللي اخترتها، وسياق قليل حوالينها.</p>' +
+        '<p>اللي مش بيتبعت: مفيش أي حاجة تانية من بياناتك، ومفيش أي حاجة بتتبعت غير لما تضغط بنفسك.</p>' +
+        '<p>المفتاح محفوظ على جهازك بس.</p></div>' +
+        '<div class="sheet-actions">' +
+        '<button class="btn btn-primary btn-block" data-act="accept-consent">موافق، كمّل</button>' +
+        '<button class="btn btn-ghost btn-block" data-act="close-sheet">إلغاء</button></div>'
+    });
+    pendingConfirm = function () {
+      S.setAISettings({ consent: true });
+      closeSheet();
+      onOk();
+    };
+  }
+
+  function ensureAI(onReady) {
+    var cfg = AI.config(S.aiSettings());
+    if (!cfg.key) {
+      openSheet({
+        html: '<h2>محتاج مفتاح الذكاء الاصطناعي</h2>' +
+          '<p class="sheet-desc">الاستخراج والملخصات بيشتغلوا بمفتاحك إنت. تقدر تجيب مفتاح مجاني من Google AI Studio وتحطه في الإعدادات.</p>' +
+          '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-act="go-settings">افتح الإعدادات</button>' +
+          '<button class="btn btn-ghost btn-block" data-act="close-sheet">بعدين</button></div>'
+      });
+      return null;
+    }
+    if (!cfg.consent) {
+      openConsentSheet(cfg, function () { onReady(cfg); });
+      return null;
+    }
+    return cfg;
+  }
+
+  /* ---------- استخراج من صورة أو ملف ---------- */
+
+  function openReview(data) {
+    ui.pending = data;
+    go('#/review');
+  }
+
+  function handleMediaFile(file) {
+    var name = (file && file.name) || '';
+    var type = (file && file.type) || '';
+
+    if (/^text\/plain$/i.test(type) || /\.txt$/i.test(name)) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        openReview({ text: String(reader.result || ''), source: 'file', sourceLabel: 'ملف نصي', date: null, direction: null, topics: [], confidence: null });
+      };
+      reader.onerror = function () { toast('الملف مش مقروء', 'error'); };
+      reader.readAsText(file);
+      return;
+    }
+
+    var isPdf = /pdf/i.test(type) || /\.pdf$/i.test(name);
+    var isImage = /^image\//i.test(type);
+    if (!isPdf && !isImage) { toast('النوع ده مش مدعوم. صورة أو PDF أو ملف نصي.', 'error'); return; }
+
+    ensureAI(function (cfg) {
+      setBusy(true, isPdf ? 'بقرأ ملف الـPDF…' : 'بستخرج النص من الصورة…');
+      var task;
+      if (isPdf) {
+        if (file.size > 12 * 1024 * 1024) { setBusy(false); toast('ملف الـPDF كبير. جرّب ملف أصغر.', 'error'); return; }
+        task = new Promise(function (resolve, reject) {
+          var r = new FileReader();
+          r.onload = function () { resolve(String(r.result)); };
+          r.onerror = function () { reject(new Error('الملف مش مقروء')); };
+          r.readAsDataURL(file);
+        }).then(function (dataUrl) { return AI.extractPdf(cfg, dataUrl); });
+      } else {
+        task = compressImage(file, 1400).then(function (dataUrl) {
+          return AI.extractImage(cfg, dataUrl).then(function (res) {
+            res.imageDataUrl = dataUrl;
+            return res;
+          });
+        });
+      }
+      task.then(function (res) {
+        setBusy(false);
+        if (!res || !res.text) {
+          toast('مقدرتش أطلع نص واضح. جرّب صورة أوضح أو الصق النص يدويًا.', 'error');
+          return;
+        }
+        openReview({
+          text: res.text,
+          source: isPdf ? 'pdf' : 'image',
+          sourceLabel: isPdf ? 'ملف PDF' : 'لقطة شاشة',
+          date: res.date,
+          direction: res.direction,
+          topics: res.topics || [],
+          confidence: res.confidence,
+          imageDataUrl: res.imageDataUrl || null
+        });
+      }).catch(function (err) {
+        setBusy(false);
+        toast(err.message || 'فشل الاستخراج', 'error');
+      });
+    });
+  }
+
+  function viewReview() {
+    var p = ui.pending;
+    if (!p) return notFoundHTML('مفيش استخراج للمراجعة');
+    var conf = p.confidence != null ? Math.round(p.confidence * 100) : null;
+    return '<div class="warn-card mt-8"><b>استخراج آلي — راجعه قبل الحفظ</b>' +
+      'ده نص استخرجه الذكاء الاصطناعي من ' + esc(p.sourceLabel) + '. صحّح أي حاجة غلط، وحدد الصديق والاتجاه والتاريخ بنفسك لو مش واضحين. مفيش حاجة بتتحفظ غير لما تضغط «احفظ».' +
+      (conf != null ? ' <span class="small">(ثقة الاستخراج ' + conf + '%)</span>' : '') + '</div>' +
+      '<form class="form mt-14" data-form="save-extraction">' +
+      friendSelectHTML('rv-friend', p.friendId || ui.addFriendId) +
+      '<div class="field"><span class="field-label">الاتجاه</span><div class="seg">' +
+      '<label class="seg-item"><input type="radio" name="dir" value="in"' + (p.direction === 'out' ? '' : ' checked') + '><span>واردة</span></label>' +
+      '<label class="seg-item"><input type="radio" name="dir" value="out"' + (p.direction === 'out' ? ' checked' : '') + '><span>صادرة</span></label></div>' +
+      (p.direction ? '' : '<p class="hint">الاتجاه مش ظاهر بوضوح — اختره إنت.</p>') + '</div>' +
+      '<div class="field-row">' +
+      '<div class="field"><label for="rv-date">التاريخ' + (p.date ? '' : ' (مش ظاهر)') + '</label>' +
+      '<input id="rv-date" name="date" type="date" value="' + esc(p.date || '') + '" required></div>' +
+      '<div class="field"><label for="rv-time">الوقت (اختياري)</label><input id="rv-time" name="time" type="time"></div></div>' +
+      '<div class="field"><label for="rv-text">النص</label>' +
+      '<textarea id="rv-text" name="text" rows="12" required>' + esc(p.text) + '</textarea></div>' +
+      (p.topics && p.topics.length ? '<p class="hint">مواضيع مقترحة: ' + esc(p.topics.join('، ')) + '</p>' : '') +
+      (p.imageDataUrl ? '<label class="check"><input type="checkbox" name="keepImage"> احتفظ بالصورة الأصلية على الجهاز</label>' : '') +
+      '<div id="dup-warning"></div>' +
+      '<div class="stack"><button class="btn btn-primary btn-block" type="submit">احفظ الرسالة</button>' +
+      '<button class="btn btn-ghost btn-block" type="button" data-act="discard-extraction">ألغي</button></div>' +
+      '</form>';
+  }
+
+  /* ---------- التحليل ---------- */
+
+  function srcLink(friendId, id) {
+    if (!id) return '';
+    var m = S.getMessage(id);
+    if (!m) return '';
+    return '<a class="link small" href="#/friend/' + esc(friendId) + '/log?m=' + esc(id) + '">المصدر · ' + esc(fmtDate(m.date)) + '</a>';
+  }
+
+  function traitCard(friendId, t, kind) {
+    var conf = t.confidence === 'high' ? 'قوي' : t.confidence === 'low' ? 'محدود' : 'متوسط';
+    return '<div class="trait"><div class="trait-head"><b>' + esc(t.label) + '</b>' +
+      (kind === 'rel' ? '<span class="conf conf-' + esc(t.confidence || 'medium') + '">' + conf + '</span>' : '') + '</div>' +
+      (t.detail ? '<p class="small">' + esc(t.detail) + '</p>' : '') +
+      (t.evidenceIds && t.evidenceIds.length ? '<div class="trait-src">' + t.evidenceIds.slice(0, 3).map(function (id) { return srcLink(friendId, id); }).join(' ') + '</div>' : '') +
+      '</div>';
+  }
+
+  function viewInsights(f) {
+    var a = f.analysis;
+    var st = S.friendStats(f.id);
+    if (!a) {
+      return '<div class="empty-card mt-8"><div class="empty-art">' + icon('sparkle') + '</div>' +
+        '<h2>لسه مفيش تحليل</h2>' +
+        '<p>التحليل بيتولد من الرسائل اللي إنت أضفتها، وبيربط كل استنتاج بالرسالة اللي جاية منه.</p>' +
+        '<div id="ai-status" class="mt-14"></div>' +
+        (st.count ? '<div class="empty-actions">' +
+          '<button class="btn btn-primary btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حلّل كل الرسائل (' + st.count + ')</button>' +
+          (st.count > 10 ? '<button class="btn btn-ghost btn-block" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="recent">آخر ١٠ رسائل بس</button>' : '') +
+          '</div>' : '<p class="small muted mt-14">ضيف رسائل الأول.</p>') + '</div>';
+    }
+
+    var html = '<div id="ai-status"></div>';
+    html += '<div class="card mt-8">' +
+      '<div class="block-head"><h2>ملخص العلاقة</h2><span class="count">' + (a.messageCount || 0) + ' رسالة</span></div>' +
+      '<p>' + esc(a.summary || '') + '</p>' +
+      '<p class="hint mt-8">آخر تحديث ' + esc(relTime(a.generatedAt)) + ' · ' + esc(a.model || '') + '</p>' +
+      '<div class="chips mt-14">' +
+      '<button class="chip" data-act="edit-analysis-summary" data-id="' + esc(f.id) + '">عدّل الملخص</button>' +
+      '<button class="chip" data-act="analyze" data-id="' + esc(f.id) + '" data-scope="all">حدّث</button>' +
+      '<button class="chip" data-act="clear-analysis" data-id="' + esc(f.id) + '">امسح التحليل</button>' +
+      '</div></div>';
+
+    if (a.topics.length) {
+      html += '<section class="block"><div class="block-head"><h2>المواضيع</h2><span class="count">' + a.topics.length + '</span></div><div class="list">';
+      a.topics.forEach(function (t) {
+        html += '<div class="card"><b>' + esc(t.label) + '</b>' +
+          (t.note ? '<p class="small mt-8">' + esc(t.note) + '</p>' : '') +
+          '<div class="trait-src">' + t.messageIds.slice(0, 3).map(function (id) { return srcLink(f.id, id); }).join(' ') + '</div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    if (a.questions.length) {
+      html += '<section class="block"><div class="block-head"><h2>أسئلة مفتوحة</h2><span class="count">' + a.questions.filter(function (q) { return !q.answered; }).length + '</span></div><div class="list">';
+      a.questions.forEach(function (q, i) {
+        html += '<div class="card' + (q.answered ? ' is-done' : '') + '">' +
+          '<div class="row" style="background:none;border:0;padding:0;cursor:default">' +
+          '<div class="row-main"><div class="small" style="font-weight:600">' + esc(q.text) + '</div>' +
+          '<div class="trait-src">' + srcLink(f.id, q.messageId) + '</div></div>' +
+          '<button class="icon-btn" data-act="toggle-question" data-id="' + esc(f.id) + '" data-index="' + i + '" data-answered="' + (q.answered ? '1' : '0') + '" aria-label="' + (q.answered ? 'رجّعها مفتوحة' : 'علّمها اتجاوبت') + '">' +
+          (q.answered ? '↺' : '✓') + '</button></div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    if (a.plans.length) {
+      html += '<section class="block"><div class="block-head"><h2>خطط ووعود</h2><span class="count">' + a.plans.length + '</span></div><div class="list">';
+      a.plans.forEach(function (p) {
+        html += '<div class="card"><div class="small" style="font-weight:600">' + esc(p.text) + '</div>' +
+          (p.status ? '<div class="hint mt-8">' + esc(p.status) + '</div>' : '') +
+          '<div class="trait-src">' + srcLink(f.id, p.messageId) + '</div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    if (a.highlights.length) {
+      html += '<section class="block"><div class="block-head"><h2>أبرز اللحظات</h2></div><div class="timeline">';
+      a.highlights.forEach(function (h) {
+        html += '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><p class="small">' + esc(h.text) + '</p>' +
+          '<div class="trait-src">' + srcLink(f.id, h.messageId) + '</div></div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    html += '<div class="card mt-20"><p class="small muted">التحليل ده قراءة احتمالية مبنية على الرسائل اللي إنت أضفتها. مش تشخيص ولا حكم على أي حد، والاستنتاجات اللي ملهاش مصادر كفاية بتتعلّم هنا كـ«محدود».</p></div>';
+    html += '<div class="stack mt-14">' +
+      '<a class="btn btn-ghost btn-block" href="#/friend/' + esc(f.id) + '/style">أسلوب التواصل بينكم</a>' +
+      '<a class="btn btn-ghost btn-block" href="#/friend/' + esc(f.id) + '/visual">العرض البصري</a></div>';
+    return html;
+  }
+
+  /* ---------- ملف الأسلوب ---------- */
+
+  function viewStyle() {
+    var st = S.getStyle();
+    var samples = S.styleSamples();
+    var allOut = S.getState().messages.filter(function (m) { return m.dir === 'out'; }).length;
+    var html = '<div id="ai-status"></div>';
+
+    html += '<div class="card mt-8"><p class="small">ملف أسلوبك بيتبني من الرسائل <b>الصادرة منك إنت</b> بس. رسائل الصديق مش بتستخدم في تقليد أسلوبه.</p>' +
+      '<p class="hint mt-8">رسائل صادرة: ' + allOut + ' · داخلة في التحليل: ' + samples.length + '</p></div>';
+
+    if (!st) {
+      html += '<div class="empty-card mt-14"><div class="empty-art">' + icon('edit') + '</div>' +
+        '<h2>لسه مفيش ملف أسلوب</h2><p>لما يبقى عندك رسائل صادرة منك، التطبيق يقرأها ويطلع وصف لأسلوبك: رسمي ولا بسيط، طويل ولا قصير، دعابة، أسئلة.</p>' +
+        (samples.length ? '<div class="empty-actions"><button class="btn btn-primary btn-block" data-act="build-style">ابنِ ملف أسلوبي</button></div>' : '<p class="small muted mt-14">ضيف رسائل صادرة الأول.</p>') +
+        '</div>';
+      return html;
+    }
+
+    html += '<div class="card mt-14"><div class="block-head"><h2>وصف أسلوبك</h2>' +
+      '<span class="count">' + (st.disabled ? 'معطّل' : 'مفعّل') + '</span></div>' +
+      '<p>' + esc(st.summary || '') + '</p>' +
+      '<p class="hint mt-8">آخر تحديث ' + esc(relTime(st.generatedAt)) + ' · ' + (st.sampleCount || 0) + ' رسالة</p>' +
+      '<div class="chips mt-14">' +
+      '<button class="chip" data-act="build-style">حدّث</button>' +
+      '<button class="chip" data-act="toggle-style" data-disabled="' + (st.disabled ? '0' : '1') + '">' + (st.disabled ? 'فعّل الملف' : 'عطّل الملف') + '</button>' +
+      '<button class="chip" data-act="clear-style">امسح الملف</button>' +
+      '</div></div>';
+
+    if (st.traits && st.traits.length) {
+      html += '<section class="block"><div class="block-head"><h2>خصائص</h2></div><div class="list">';
+      st.traits.forEach(function (t) {
+        html += '<div class="card"><b>' + esc(t.label) + '</b>' +
+          (t.detail ? '<p class="small mt-8">' + esc(t.detail) + '</p>' : '') +
+          '<div class="trait-src">' + (t.evidenceIds || []).slice(0, 3).map(function (id) { return srcLink('', id); }).join(' ') + '</div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    var outMsgs = S.getState().messages.filter(function (m) { return m.dir === 'out'; });
+    if (outMsgs.length) {
+      var ex = {};
+      (st.excluded || []).forEach(function (id) { ex[id] = true; });
+      html += '<section class="block"><div class="block-head"><h2>أمثلة مستخدمة</h2><span class="count">' + outMsgs.length + '</span></div>' +
+        '<p class="hint">شيل علامة أي رسالة عايز تستبعدها من تعلم الأسلوب.</p><div class="list mt-8">';
+      outMsgs.slice().reverse().slice(0, 30).forEach(function (m) {
+        var f = S.getFriend(m.friendId);
+        html += '<label class="sample"><input type="checkbox" data-act="style-sample" data-id="' + esc(m.id) + '"' + (ex[m.id] ? '' : ' checked') + '>' +
+          '<span class="sample-body"><span class="small">' + esc(m.text.slice(0, 120)) + '</span>' +
+          '<span class="hint">' + esc((f ? f.name : '') + ' · ' + fmtDate(m.date)) + '</span></span></label>';
+      });
+      html += '</div></section>';
+    }
+
+    html += '<div class="card mt-20"><p class="small muted">الأسلوب وصف ظاهري للنص. مش تحليل نفسي، ومش بيتبعت لأي حد.</p></div>';
+    return html;
+  }
+
+  /* ---------- مساعد الرد ---------- */
+
+  function viewReply() {
+    var q = currentQuery();
+    var m = S.getMessage(q.m || '');
+    if (!m) return notFoundHTML('الرسالة مش موجودة');
+    var f = S.getFriend(m.friendId);
+    var r = ui.reply || {};
+    var style = S.getStyle();
+    var tones = [['warm', 'ودود'], ['calm', 'هادئ'], ['playful', 'مرح'], ['short', 'مختصر']];
+
+    var html = '<div class="card mt-8"><div class="block-head"><h2>الرسالة الواردة</h2>' +
+      '<a class="link" href="#/friend/' + esc(m.friendId) + '/log?m=' + esc(m.id) + '">افتح في السجل</a></div>' +
+      '<p class="small msg-quote">' + esc(m.text) + '</p>' +
+      '<p class="hint mt-8">' + esc((f ? f.name : '') + ' · ' + fmtDate(m.date)) + '</p></div>';
+
+    html += '<div class="card mt-14">' +
+      '<div class="field"><span class="field-label">النبرة</span><div class="chips">' +
+      tones.map(function (t) {
+        return '<button class="chip" data-act="reply-tone" data-value="' + t[0] + '" aria-pressed="' + ((r.tone || 'warm') === t[0]) + '">' + t[1] + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="field mt-14"><label for="reply-length">الطول</label><select id="reply-length">' +
+      '<option value="short"' + (r.length === 'short' ? ' selected' : '') + '>قصير</option>' +
+      '<option value="medium"' + (!r.length || r.length === 'medium' ? ' selected' : '') + '>متوسط</option>' +
+      '<option value="long"' + (r.length === 'long' ? ' selected' : '') + '>أطول</option>' +
+      '</select></div>' +
+      '<p class="hint mt-8">' + (style && !style.disabled ? 'هيستخدم ملف أسلوبك.' : 'مفيش ملف أسلوب مفعّل — هيستخدم أسلوب عام.') + '</p>' +
+      '<div id="ai-status" class="mt-8"></div>' +
+      '<div class="stack mt-14"><button class="btn btn-primary btn-block" data-act="suggest-reply" data-id="' + esc(m.id) + '">' +
+      (r.text ? 'اقترح بديل' : 'اقترح ردًا') + '</button></div></div>';
+
+    if (r.text) {
+      html += '<div class="card mt-14"><div class="block-head"><h2>الرد المقترح</h2><span class="count">قابل للتعديل</span></div>' +
+        '<textarea id="reply-text" rows="8">' + esc(r.text) + '</textarea>' +
+        '<div class="chips mt-14">' +
+        '<button class="chip" data-act="copy-reply">انسخ</button>' +
+        '<button class="chip" data-act="suggest-reply" data-id="' + esc(m.id) + '">بديل</button>' +
+        '<a class="chip" href="#/friend/' + esc(m.friendId) + '/log">رجوع للسجل</a>' +
+        '</div>' +
+        '<p class="hint mt-14">التطبيق مش بيبعت حاجة لـSlowly. راجع الرد وانسخه بنفسك.</p></div>';
+    }
+    return html;
+  }
+
+  /* ---------- أسلوب التواصل والديناميكية ---------- */
+
+  function viewRelationship(f) {
+    var rel = f.relationship;
+    var st = S.friendStats(f.id);
+    if (!rel) {
+      return '<div class="empty-card mt-8"><div class="empty-art">' + icon('people') + '</div>' +
+        '<h2>لسه مفيش قراءة للأسلوب</h2>' +
+        '<p>هنقرأ الرسائل ونوصف أسلوب كل طرف والتفاعل بينكم، وكل ملاحظة مربوطة برسائلها، ومستوى الثقة بيتحدد بعدد الرسائل الداعمة.</p>' +
+        '<div id="ai-status" class="mt-14"></div>' +
+        (st.count >= 2 ? '<div class="empty-actions"><button class="btn btn-primary btn-block" data-act="analyze-relationship" data-id="' + esc(f.id) + '">حلّل أسلوب التواصل</button></div>'
+          : '<p class="small muted mt-14">محتاج رسالتين على الأقل.</p>') + '</div>';
+    }
+    var html = '<div id="ai-status"></div>';
+    html += '<p class="hint mt-8">آخر تحديث ' + esc(relTime(rel.generatedAt)) + ' · ' + (rel.messageCount || 0) + ' رسالة</p>';
+    function section(title, list) {
+      if (!list || !list.length) return '';
+      var out = '<section class="block"><div class="block-head"><h2>' + title + '</h2></div><div class="list">';
+      list.forEach(function (t) { out += traitCard(f.id, t, 'rel'); });
+      return out + '</div></section>';
+    }
+    html += section('أسلوبك إنت', rel.me);
+    html += section('أسلوب ' + esc(f.name), rel.them);
+    html += section('التفاعل بينكم', rel.dynamics);
+    html += '<div class="card mt-20"><p class="small muted">دي قراءة من الرسائل بس. علامة «قوي/متوسط/محدود» بتعتمد على عدد الرسائل الداعمة، ومفيش هنا أي تشخيص نفسي ولا حكم على أي حد.</p></div>';
+    html += '<div class="chips mt-14">' +
+      '<button class="chip" data-act="analyze-relationship" data-id="' + esc(f.id) + '">حدّث التحليل</button>' +
+      '<a class="chip" href="#/friend/' + esc(f.id) + '/visual">العرض البصري</a></div>';
+    return html;
+  }
+
+  /* ---------- العرض البصري ---------- */
+
+  function viewVisual(f) {
+    var a = f.analysis;
+    var rel = f.relationship;
+    var html = '';
+
+    if (!a) {
+      html += '<div class="empty-card mt-8"><h2>محتاج تحليل الأول</h2>' +
+        '<p>الخط الزمني وخريطة المواضيع بيتبنوا من تحليل المحادثة.</p>' +
+        '<div class="empty-actions"><a class="btn btn-primary btn-block" href="#/friend/' + esc(f.id) + '/insights">افتح التحليل</a></div></div>';
+      return html;
+    }
+
+    html += '<section class="block"><div class="block-head"><h2>الخط الزمني</h2><span class="count">' + a.highlights.length + '</span></div>';
+    if (a.highlights.length) {
+      html += '<div class="timeline">';
+      a.highlights.forEach(function (h) {
+        var m = h.messageId ? S.getMessage(h.messageId) : null;
+        html += '<div class="tl-item"><span class="tl-dot"></span><div class="tl-body">' +
+          '<div class="tl-date">' + esc(m ? fmtDate(m.date) : '') + '</div>' +
+          '<p class="small">' + esc(h.text) + '</p>' +
+          (m ? '<a class="link small" href="#/friend/' + esc(f.id) + '/log?m=' + esc(m.id) + '">افتح الرسالة</a>' : '') +
+          '</div></div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<p class="small muted">مفيش لحظات مسجلة في التحليل.</p>';
+    }
+    html += '</section>';
+
+    if (a.topics.length) {
+      html += '<section class="block"><div class="block-head"><h2>خريطة المواضيع</h2></div>' + topicMapHTML(f.id, a.topics) + '</section>';
+      html += '<section class="block"><div class="block-head"><h2>بطاقات المواضيع</h2></div><div class="list">';
+      a.topics.forEach(function (t) {
+        html += '<div class="card"><b>' + esc(t.label) + '</b>' +
+          (t.note ? '<p class="small mt-8">' + esc(t.note) + '</p>' : '') +
+          '<div class="trait-src">' + t.messageIds.slice(0, 3).map(function (id) { return srcLink(f.id, id); }).join(' ') + '</div></div>';
+      });
+      html += '</div></section>';
+    }
+
+    html += '<section class="block"><div class="block-head"><h2>رسومات توضيحية</h2><span class="count">اختيارية</span></div>' +
+      '<div class="card"><p class="small">لو فيه موضوع أو حيوان أو مكان موصوف في الرسائل وعايز رسمة توضيحية، اكتب الوصف هنا. الرسمة مولدة ومش صورة حقيقية.</p>' +
+      '<div class="field mt-14"><label for="ill-prompt">الوصف</label><textarea id="ill-prompt" rows="3" placeholder="مثال: قطة بيضاء عليها بقع رمادية، قاعدة على شيلف خشب."></textarea></div>' +
+      '<div class="field mt-14"><label for="ill-label">اسم يظهر فوق الرسمة (اختياري)</label><input id="ill-label" type="text" placeholder="زعتر"></div>' +
+      '<div id="ai-status" class="mt-8"></div>' +
+      '<button class="btn btn-soft btn-block mt-14" data-act="gen-illustration" data-id="' + esc(f.id) + '">ولّد رسمة توضيحية</button>' +
+      '<p class="hint mt-8">الرسم بيستخدم مزود Gemini بموديل صور، وممكن ميكونش متاح على المفتاح المجاني.</p></div>';
+
+    if (f.illustrations && f.illustrations.length) {
+      html += '<div class="list mt-14">';
+      f.illustrations.forEach(function (img) {
+        html += '<div class="card"><div class="ill-wrap"><img src="' + esc(img.dataUrl) + '" alt="رسمة توضيحية مولدة">' +
+          (img.label ? '<span class="ill-label">' + esc(img.label) + '</span>' : '') + '</div>' +
+          '<p class="hint mt-8">رسمة توضيحية مولدة · ' + esc(img.prompt.slice(0, 90)) + '</p>' +
+          '<div class="chips mt-8"><button class="chip" data-act="del-illustration" data-id="' + esc(f.id) + '" data-img="' + esc(img.id) + '">امسح الرسمة</button></div></div>';
+      });
+      html += '</div>';
+    }
+    html += '</section>';
+
+    if (!rel) {
+      html += '<a class="btn btn-ghost btn-block mt-14" href="#/friend/' + esc(f.id) + '/style">حلّل أسلوب التواصل</a>';
+    }
+    return html;
+  }
+
+  function topicMapHTML(friendId, topics) {
+    var n = Math.min(topics.length, 8);
+    var size = 320, cx = size / 2, cy = size / 2, radius = 108;
+    var nodes = [];
+    for (var i = 0; i < n; i++) {
+      var ang = (Math.PI * 2 * i) / n - Math.PI / 2;
+      nodes.push({
+        t: topics[i],
+        x: cx + radius * Math.cos(ang),
+        y: cy + radius * Math.sin(ang)
+      });
+    }
+    var edges = '';
+    for (var a = 0; a < nodes.length; a++) {
+      for (var b = a + 1; b < nodes.length; b++) {
+        var shared = nodes[a].t.messageIds.some(function (id) { return nodes[b].t.messageIds.indexOf(id) >= 0; });
+        if (shared) {
+          edges += '<line x1="' + nodes[a].x.toFixed(1) + '" y1="' + nodes[a].y.toFixed(1) + '" x2="' + nodes[b].x.toFixed(1) + '" y2="' + nodes[b].y.toFixed(1) + '" stroke="var(--line-strong)" stroke-width="1.5"/>';
+        }
+      }
+    }
+    var circles = nodes.map(function (nd) {
+      var w = Math.min(96, 14 + nd.t.label.length * 7);
+      return '<g><circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + (w / 2).toFixed(1) + '" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1"/>' +
+        '<text x="' + nd.x.toFixed(1) + '" y="' + (nd.y + 4).toFixed(1) + '" text-anchor="middle" font-size="10" fill="var(--ink)">' + esc(nd.t.label.slice(0, 14)) + '</text></g>';
+    }).join('');
+    return '<div class="card map-card"><svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="خريطة مواضيع المحادثة">' + edges + circles + '</svg>' +
+      '<p class="hint center">الخطوط بين المواضيع معناها إنهم اتذكروا في نفس الرسالة.</p></div>';
   }
 
   /* ---------- الإعدادات ---------- */
@@ -665,9 +1200,33 @@
       '<span class="chev">' + icon('chev') + '</span></button>' +
       '</div>';
 
+    var ai = S.aiSettings();
     html += '<div class="set-group"><h2>الذكاء الاصطناعي</h2>' +
-      '<div class="card"><p class="small">الملخصات واقتراح الردود هتشتغل في المرحلة الجاية بمفتاح تحطه إنت هنا. المفتاح هيتحفظ على جهازك بس، وهيتحط في الكود المنشور.</p>' +
-      '<p class="small muted mt-8">مفيش أي نص بيتبعت لحد دلوقتي.</p></div></div>';
+      '<div class="card">' +
+      '<div class="field"><label for="ai-provider">المزود</label><select id="ai-provider">' +
+      '<option value="gemini"' + (ai.provider === 'gemini' ? ' selected' : '') + '>Google Gemini (مفتاح مجاني من AI Studio)</option>' +
+      '<option value="openai"' + (ai.provider === 'openai' ? ' selected' : '') + '>OpenAI-compatible (OpenRouter / Groq / غيرهم)</option>' +
+      '</select></div>' +
+      '<div class="field mt-14"><label for="ai-model">الموديل</label><input id="ai-model" type="text" value="' + esc(ai.model || '') + '" placeholder="gemini-2.5-flash"></div>' +
+      (ai.provider === 'openai' ? '<div class="field mt-14"><label for="ai-base">عنوان الخدمة</label><input id="ai-base" type="url" value="' + esc(ai.baseUrl || '') + '" placeholder="https://openrouter.ai/api/v1"></div>' : '') +
+      '<div class="field mt-14"><label for="ai-key">المفتاح</label><input id="ai-key" type="password" autocomplete="off" value="' + (ai.key ? '••••••••' : '') + '" placeholder="الصق المفتاح هنا"></div>' +
+      '<label class="check mt-8"><input type="checkbox" id="ai-remember"' + (ai.remember !== false ? ' checked' : '') + '> احفظ المفتاح على الجهاز</label>' +
+      '<div class="stack mt-14">' +
+      '<button class="btn btn-soft btn-block" data-act="save-ai">احفظ إعدادات الذكاء الاصطناعي</button>' +
+      '<button class="btn btn-ghost btn-block" data-act="test-ai">اختبر الاتصال</button>' +
+      (ai.key ? '<button class="btn btn-ghost btn-block" data-act="clear-ai">امسح المفتاح</button>' : '') +
+      '</div>' +
+      '<div id="ai-status" class="mt-8"></div>' +
+      '<p class="hint mt-14">المفتاح بيتحفظ في متصفحك بس، ومش بيطلع في نسخة البيانات ولا في الكود المنشور.</p>' +
+      '<p class="hint">لما تضغط استخراج أو تحليل، النص (أو الصورة) بيتبعت لمزود الخدمة اللي اخترته. مفيش حاجة بتتبعت غير لما تضغط بنفسك.</p>' +
+      '<p class="hint">التحليلات احتمالية ومبنية على الرسائل اللي إنت أضفتها بس.</p>' +
+      '</div></div>';
+
+    html += '<div class="set-group"><h2>أسلوبي</h2>' +
+      '<button class="set-item" data-act="go-style">' + icon('edit') +
+      '<div class="row-main"><div class="row-title">ملف أسلوبي</div>' +
+      '<div class="row-sub">بيتبني من الرسائل الصادرة منك بس، وتقدر تعدله أو تعطله.</div></div>' +
+      '<span class="chev">' + icon('chev') + '</span></button></div>';
 
     html += '<div class="set-group"><h2>الخصوصية</h2><div class="card legal">' +
       '<p><b>مفيش اتصال بـSlowly.</b> التطبيق مش بيسأل عن كلمة سر ولا رمز جلسة، ومش بيقرأ حسابك ولا بيبعت رسائل.</p>' +
@@ -1033,6 +1592,273 @@
     }
   };
 
+
+  /* ---------- إجراءات المراحل ٢-٤ ---------- */
+
+  function withAI(run) {
+    var cfg = AI.config(S.aiSettings());
+    if (!cfg.key) {
+      openSheet({
+        html: '<h2>محتاج مفتاح الذكاء الاصطناعي</h2>' +
+          '<p class="sheet-desc">الاستخراج والملخصات بيشتغلوا بمفتاحك إنت. تقدر تجيب مفتاح مجاني من Google AI Studio وتحطه في الإعدادات.</p>' +
+          '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-act="go-settings">افتح الإعدادات</button>' +
+          '<button class="btn btn-ghost btn-block" data-act="close-sheet">بعدين</button></div>'
+      });
+      return;
+    }
+    if (!cfg.consent) {
+      openConsentSheet(cfg, function () { run(AI.config(S.aiSettings())); });
+      return;
+    }
+    run(cfg);
+  }
+
+  function runAnalysis(friendId, scope) {
+    var f = S.getFriend(friendId);
+    if (!f) return;
+    var all = S.messagesFor(friendId, { order: 'asc' });
+    if (!all.length) { toast('مفيش رسائل لتحليلها', 'error'); return; }
+    var msgs = scope === 'recent' ? all.slice(-10) : all;
+    withAI(function (cfg) {
+      setBusy(true, 'بحلّل ' + msgs.length + ' رسالة…');
+      AI.analyzeConversation(cfg, f, msgs).then(function (res) {
+        S.saveAnalysis(f.id, Object.assign({}, res, {
+          generatedAt: new Date().toISOString(), model: cfg.model, scope: scope, messageCount: msgs.length
+        }));
+        setBusy(false);
+        toast('خلص التحليل');
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function runRelationship(friendId) {
+    var f = S.getFriend(friendId);
+    if (!f) return;
+    var msgs = S.messagesFor(friendId, { order: 'asc' });
+    if (msgs.length < 2) { toast('محتاج رسالتين على الأقل', 'error'); return; }
+    withAI(function (cfg) {
+      setBusy(true, 'بقرأ أسلوب الطرفين…');
+      AI.analyzeRelationship(cfg, f, msgs).then(function (res) {
+        S.saveRelationship(f.id, Object.assign({}, res, {
+          generatedAt: new Date().toISOString(), model: cfg.model, messageCount: msgs.length
+        }));
+        setBusy(false);
+        toast('خلص التحليل');
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function runStyle() {
+    var samples = S.styleSamples();
+    if (samples.length < 1) { toast('مفيش رسائل صادرة منك', 'error'); return; }
+    withAI(function (cfg) {
+      setBusy(true, 'بقرأ أسلوبك من ' + samples.length + ' رسالة…');
+      AI.analyzeStyle(cfg, samples.slice(-40)).then(function (res) {
+        var prev = S.getStyle();
+        S.saveStyle({
+          summary: res.summary,
+          traits: res.traits,
+          generatedAt: new Date().toISOString(),
+          model: cfg.model,
+          sampleCount: samples.slice(-40).length,
+          disabled: prev ? prev.disabled : false,
+          excluded: prev ? prev.excluded : []
+        });
+        setBusy(false);
+        toast('اتعمل ملف الأسلوب');
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function runMessageSummary(messageId) {
+    var m = S.getMessage(messageId);
+    if (!m) return;
+    var f = S.getFriend(m.friendId);
+    withAI(function (cfg) {
+      setBusy(true, 'بلخّص الرسالة…');
+      AI.summarizeMessage(cfg, m, f ? f.name : '').then(function (res) {
+        S.saveMessageSummary(m.id, res.summary, cfg.model);
+        setBusy(false);
+        toast('اتعمل الملخص');
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function runReply(messageId) {
+    var m = S.getMessage(messageId);
+    if (!m) return;
+    var f = S.getFriend(m.friendId);
+    var ctx = S.messagesFor(m.friendId, { order: 'asc' }).filter(function (x) {
+      return S.compareMessages(x, m) < 0;
+    }).slice(-4).map(function (x) {
+      return (x.dir === 'in' ? 'الصديق' : 'المستخدم') + ': ' + x.text.slice(0, 400);
+    }).join('\n');
+    ui.reply = ui.reply || {};
+    withAI(function (cfg) {
+      setBusy(true, 'بكتب الرد…');
+      AI.suggestReply(cfg, {
+        incoming: m.text,
+        context: ctx,
+        style: S.getStyle(),
+        tone: ui.reply.tone || 'warm',
+        length: ui.reply.length || 'medium'
+      }).then(function (res) {
+        ui.reply.text = res.reply;
+        ui.reply.messageId = m.id;
+        setBusy(false);
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function runIllustration(friendId) {
+    var promptEl = document.getElementById('ill-prompt');
+    var labelEl = document.getElementById('ill-label');
+    var prompt = promptEl ? promptEl.value.trim() : '';
+    var label = labelEl ? labelEl.value.trim() : '';
+    if (!prompt) { toast('اكتب وصف الرسمة الأول', 'error'); return; }
+    var f = S.getFriend(friendId);
+    withAI(function (cfg) {
+      setBusy(true, 'برسم… ده ممكن ياخد نص دقيقة');
+      AI.generateIllustration(cfg, prompt, label).then(function (res) {
+        S.addIllustration(friendId, {
+          id: S.uid('img'), prompt: prompt, label: label, dataUrl: res.dataUrl, createdAt: new Date().toISOString()
+        });
+        setBusy(false);
+        toast('اتعملت الرسمة');
+        render();
+      }).catch(function (e) { setBusy(false); toast(e.message, 'error'); });
+    });
+  }
+
+  function readReplyText() {
+    var el = document.getElementById('reply-text');
+    return el ? el.value : (ui.reply ? ui.reply.text : '');
+  }
+
+  actions['go-settings'] = function () { closeSheet(); go('#/settings'); };
+  actions['go-style'] = function () { go('#/style'); };
+  actions['accept-consent'] = function () { var fn = pendingConfirm; if (fn) fn(); };
+
+  actions['analyze'] = function (t) { runAnalysis(t.dataset.id, t.dataset.scope || 'all'); };
+  actions['summarize-message'] = function (t) { runMessageSummary(t.dataset.id); };
+  actions['clear-msg-summary'] = function (t) { S.clearMessageSummary(t.dataset.id); toast('اتمسح الملخص'); render(); };
+  actions['analyze-relationship'] = function (t) { runRelationship(t.dataset.id); };
+  actions['build-style'] = function () { runStyle(); };
+  actions['suggest-reply'] = function (t) { runReply(t.dataset.id); };
+  actions['gen-illustration'] = function (t) { runIllustration(t.dataset.id); };
+
+  actions['reply-tone'] = function (t) {
+    ui.reply = ui.reply || {};
+    ui.reply.tone = t.dataset.value;
+    render();
+  };
+
+  actions['copy-reply'] = function () {
+    copyText(readReplyText()).then(function (ok) {
+      toast(ok ? 'اتنسخ الرد' : 'النسخ مش متاح، حدد النص وانسخه بإيدك', ok ? '' : 'error');
+    });
+  };
+
+  actions['toggle-style'] = function (t) {
+    var st = S.getStyle();
+    if (!st) return;
+    S.saveStyle(Object.assign({}, st, { disabled: t.dataset.disabled === '1' }));
+    toast(t.dataset.disabled === '1' ? 'الملف اتعطّل' : 'الملف اتفعّل');
+    render();
+  };
+
+  actions['clear-style'] = function () {
+    confirmSheet({
+      title: 'امسح ملف الأسلوب؟', desc: 'هيتحذف الوصف والخصائص. الرسائل نفسها مش هتتأثر.',
+      confirm: 'امسح', danger: true,
+      onConfirm: function () { S.clearStyle(); closeSheet(); toast('اتمسح'); render(); }
+    });
+  };
+
+  actions['clear-analysis'] = function (t) {
+    var id = t.dataset.id;
+    confirmSheet({
+      title: 'امسح التحليل؟', desc: 'هيتحذف الملخص والمواضيع والأسئلة المربوطة بالصديق. الرسائل مش هتتأثر.',
+      confirm: 'امسح', danger: true,
+      onConfirm: function () { S.clearAnalysis(id); closeSheet(); toast('اتمسح التحليل'); render(); }
+    });
+  };
+
+  actions['toggle-question'] = function (t) {
+    S.setQuestionAnswered(t.dataset.id, Number(t.dataset.index), t.dataset.answered !== '1');
+    render();
+  };
+
+  actions['edit-analysis-summary'] = function (t) {
+    var f = S.getFriend(t.dataset.id);
+    if (!f || !f.analysis) return;
+    openSheet({
+      html: '<h2>تعديل الملخص</h2><p class="sheet-desc">التعديل بيحل محل نص المزود.</p>' +
+        '<form data-form="save-analysis-summary" data-id="' + esc(f.id) + '" class="form">' +
+        '<div class="field"><textarea name="summary" rows="8" required>' + esc(f.analysis.summary || '') + '</textarea></div>' +
+        '<div class="sheet-actions"><button class="btn btn-primary btn-block" type="submit">احفظ</button>' +
+        '<button class="btn btn-ghost btn-block" type="button" data-act="close-sheet">إلغاء</button></div></form>'
+    });
+  };
+
+  actions['discard-extraction'] = function () {
+    ui.pending = null;
+    go('#/add');
+    ui.addMode = 'media';
+    render();
+  };
+
+  actions['del-illustration'] = function (t) {
+    S.removeIllustration(t.dataset.id, t.dataset.img);
+    toast('اتمسحت الرسمة');
+    render();
+  };
+
+  actions['save-ai'] = function () {
+    var provider = (document.getElementById('ai-provider') || {}).value || 'gemini';
+    var model = ((document.getElementById('ai-model') || {}).value || '').trim() || AI.defaults[provider];
+    var baseUrl = ((document.getElementById('ai-base') || {}).value || '').trim();
+    var keyEl = document.getElementById('ai-key');
+    var keyVal = keyEl ? keyEl.value.trim() : '';
+    var remember = !!(document.getElementById('ai-remember') || {}).checked;
+    var current = S.aiSettings();
+    if (keyVal && keyVal.indexOf('•') === 0) keyVal = current.key;
+    S.setAISettings({ provider: provider, model: model, baseUrl: baseUrl, key: keyVal, remember: remember });
+    toast(keyVal ? 'اتحفظت الإعدادات' : 'اتحفظت الإعدادات، بس مفيش مفتاح');
+    render();
+  };
+
+  actions['clear-ai'] = function () {
+    confirmSheet({
+      title: 'امسح المفتاح؟', desc: 'هيتحذف من الجهاز. تقدر تحطه تاني في أي وقت.',
+      confirm: 'امسح', danger: true,
+      onConfirm: function () {
+        S.setAISettings({ key: '', consent: false });
+        closeSheet();
+        toast('اتمسح المفتاح');
+        render();
+      }
+    });
+  };
+
+  actions['test-ai'] = function () {
+    var cfg = AI.config(S.aiSettings());
+    if (!cfg.key) { toast('مفيش مفتاح محفوظ', 'error'); return; }
+    setBusy(true, 'بختبر الاتصال…');
+    AI.test(cfg).then(function (msg) {
+      setBusy(false);
+      toast(msg);
+    }).catch(function (e) {
+      setBusy(false);
+      toast(e.message, 'error');
+    });
+  };
+
   /* ---------- معالجات النماذج ---------- */
 
   var forms = {
@@ -1126,6 +1952,43 @@
     }
   };
 
+
+  forms['save-extraction'] = function (form, data) {
+    var p = ui.pending || {};
+    var friendId = data.get('friendId');
+    if (!friendId) throw new Error('اختر الصديق الأول.');
+    var text = String(data.get('text') || '').trim();
+    if (!text) throw new Error('النص فاضي.');
+    var dup = S.findSimilar(friendId, data.get('dir'), text);
+    if (dup && !form.dataset.force) { showDuplicate(dup); return; }
+    var msg = S.addMessage({
+      friendId: friendId,
+      dir: data.get('dir'),
+      date: data.get('date'),
+      time: data.get('time'),
+      text: text,
+      source: p.source || 'image'
+    });
+    if (data.get('keepImage') && p.imageDataUrl) {
+      var m = S.getMessage(msg.id);
+      m.image = p.imageDataUrl;
+    }
+    ui.pending = null;
+    ui.addMode = 'message';
+    toast('اتحفظت الرسالة بعد المراجعة');
+    go('#/friend/' + msg.friendId + '/log?m=' + msg.id);
+    render();
+  };
+
+  forms['save-analysis-summary'] = function (form, data) {
+    var f = S.getFriend(form.dataset.id);
+    if (!f || !f.analysis) return;
+    S.saveAnalysis(f.id, Object.assign({}, f.analysis, { summary: String(data.get('summary') || ''), edited: true }));
+    closeSheet();
+    toast('اتحفظ الملخص');
+    render();
+  };
+
   function showDuplicate(dup) {
     var box = document.getElementById('dup-warning');
     if (!box) return;
@@ -1185,6 +2048,23 @@
       render();
       return;
     }
+    if (t.id === 'media-file' && t.files && t.files[0]) {
+      var file = t.files[0];
+      t.value = '';
+      handleMediaFile(file);
+      return;
+    }
+    if (t.dataset && t.dataset.act === 'style-sample') {
+      S.toggleStyleSample(t.dataset.id, !t.checked);
+      var stt = S.getStyle();
+      if (stt) toast('اتحددت أمثلة الأسلوب (' + S.styleSamples().length + ' داخلة)');
+      return;
+    }
+    if (t.id === 'reply-length') {
+      ui.reply = ui.reply || {};
+      ui.reply.length = t.value;
+      return;
+    }
     if (t.id === 'nf-photo' && t.files && t.files[0]) {
       compressImage(t.files[0], 320).then(function (dataUrl) {
         pendingPhoto = dataUrl;
@@ -1223,7 +2103,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () { /* يشتغل بدون أوفلاين */ });
+      navigator.serviceWorker.register('sw.js?v=4').catch(function () { /* يشتغل بدون أوفلاين */ });
     });
   }
 })();

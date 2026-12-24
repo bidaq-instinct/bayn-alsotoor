@@ -62,7 +62,12 @@
     return total ? hit / total : 0;
   }
 
-  function isISODate(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
+  function isISODate(v) {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    var p = v.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return d.getUTCFullYear() === p[0] && d.getUTCMonth() === p[1] - 1 && d.getUTCDate() === p[2];
+  }
   function isTime(v) { return v == null || v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v); }
 
   function compareMessages(a, b) {
@@ -92,8 +97,115 @@
       updatedAt: nowISO(),
       friends: [],
       messages: [],
-      settings: { logOrder: 'desc', introDismissed: false }
+      style: null,
+      settings: {
+        logOrder: 'desc',
+        introDismissed: false,
+        ai: { provider: 'gemini', model: 'gemini-2.5-flash', baseUrl: '', key: '', remember: true, consent: false }
+      }
     };
+  }
+
+  function sanitizeAnalysis(a) {
+    if (!a || typeof a !== 'object') return null;
+    function arr(src, mapFn) {
+      return (Array.isArray(src) ? src : []).slice(0, 40).map(mapFn).filter(Boolean);
+    }
+    var out = {
+      summary: typeof a.summary === 'string' ? a.summary.slice(0, 8000) : '',
+      topics: arr(a.topics, function (t) {
+        if (!t || !t.label) return null;
+        return {
+          label: String(t.label).slice(0, 80),
+          note: String(t.note || '').slice(0, 300),
+          messageIds: (Array.isArray(t.messageIds) ? t.messageIds : []).map(String).slice(0, 20)
+        };
+      }),
+      questions: arr(a.questions, function (q) {
+        if (!q || !q.text) return null;
+        return { text: String(q.text).slice(0, 300), messageId: q.messageId ? String(q.messageId) : null, answered: !!q.answered };
+      }),
+      plans: arr(a.plans, function (p) {
+        if (!p || !p.text) return null;
+        return { text: String(p.text).slice(0, 300), messageId: p.messageId ? String(p.messageId) : null, status: String(p.status || '').slice(0, 40) };
+      }),
+      highlights: arr(a.highlights, function (h) {
+        if (!h || !h.text) return null;
+        return { text: String(h.text).slice(0, 300), messageId: h.messageId ? String(h.messageId) : null };
+      }),
+      generatedAt: a.generatedAt || nowISO(),
+      model: String(a.model || '').slice(0, 80),
+      scope: a.scope === 'recent' ? 'recent' : 'all',
+      messageCount: Number(a.messageCount) || 0
+    };
+    if (!out.summary && !out.topics.length && !out.questions.length && !out.plans.length && !out.highlights.length) return null;
+    return out;
+  }
+
+  function sanitizeSummary(sm) {
+    if (!sm || typeof sm.text !== 'string' || !sm.text.trim()) return null;
+    return { text: sm.text.slice(0, 4000), generatedAt: sm.generatedAt || nowISO(), model: String(sm.model || '').slice(0, 80) };
+  }
+
+  function sanitizeRelationship(r) {
+    if (!r || typeof r !== 'object') return null;
+    function traits(src) {
+      return (Array.isArray(src) ? src : []).slice(0, 20).map(function (t) {
+        if (!t || !t.label) return null;
+        return {
+          label: String(t.label).slice(0, 120),
+          detail: String(t.detail || '').slice(0, 400),
+          evidenceIds: (Array.isArray(t.evidenceIds) ? t.evidenceIds : []).map(String).slice(0, 10),
+          confidence: t.confidence === 'high' || t.confidence === 'low' ? t.confidence : 'medium'
+        };
+      }).filter(Boolean);
+    }
+    var out = {
+      me: traits(r.me),
+      them: traits(r.them),
+      dynamics: traits(r.dynamics),
+      generatedAt: r.generatedAt || nowISO(),
+      model: String(r.model || '').slice(0, 80),
+      messageCount: Number(r.messageCount) || 0
+    };
+    if (!out.me.length && !out.them.length && !out.dynamics.length) return null;
+    return out;
+  }
+
+  function sanitizeIllustrations(list) {
+    return (Array.isArray(list) ? list : []).filter(function (x) {
+      return x && typeof x.dataUrl === 'string' && x.dataUrl.slice(0, 11) === 'data:image/';
+    }).slice(0, 12).map(function (x) {
+      return {
+        id: String(x.id || uid('img')),
+        prompt: String(x.prompt || '').slice(0, 500),
+        label: String(x.label || '').slice(0, 120),
+        dataUrl: x.dataUrl,
+        createdAt: x.createdAt || nowISO()
+      };
+    });
+  }
+
+  function sanitizeStyle(st) {
+    if (!st || typeof st !== 'object') return null;
+    var out = {
+      traits: (Array.isArray(st.traits) ? st.traits : []).slice(0, 20).map(function (t) {
+        if (!t || !t.label) return null;
+        return {
+          label: String(t.label).slice(0, 120),
+          detail: String(t.detail || '').slice(0, 400),
+          evidenceIds: (Array.isArray(t.evidenceIds) ? t.evidenceIds : []).map(String).slice(0, 10)
+        };
+      }).filter(Boolean),
+      summary: String(st.summary || '').slice(0, 4000),
+      generatedAt: st.generatedAt || nowISO(),
+      model: String(st.model || '').slice(0, 80),
+      sampleCount: Number(st.sampleCount) || 0,
+      disabled: !!st.disabled,
+      excluded: (Array.isArray(st.excluded) ? st.excluded : []).map(String).slice(0, 500)
+    };
+    if (!out.traits.length && !out.summary) return null;
+    return out;
   }
 
   function sanitizeFriend(f) {
@@ -110,6 +222,9 @@
         return { id: String(n.id), text: String(n.text).slice(0, 4000), createdAt: n.createdAt || nowISO(), updatedAt: n.updatedAt || n.createdAt || nowISO() };
       }) : [],
       demo: !!f.demo,
+      analysis: sanitizeAnalysis(f.analysis),
+      relationship: sanitizeRelationship(f.relationship),
+      illustrations: sanitizeIllustrations(f.illustrations),
       createdAt: f.createdAt || nowISO(),
       updatedAt: f.updatedAt || nowISO()
     };
@@ -129,6 +244,8 @@
       time: isTime(m.time) && m.time ? m.time : null,
       text: text.slice(0, 20000),
       source: ['typed', 'image', 'pdf', 'file', 'note'].indexOf(m.source) >= 0 ? m.source : 'typed',
+      summary: sanitizeSummary(m.summary),
+      image: typeof m.image === 'string' && m.image.slice(0, 11) === 'data:image/' ? m.image : null,
       createdAt: m.createdAt || nowISO(),
       updatedAt: m.updatedAt || nowISO()
     };
@@ -140,11 +257,13 @@
     out.createdAt = s.createdAt || out.createdAt;
     out.updatedAt = s.updatedAt || out.updatedAt;
     out.settings = Object.assign(out.settings, s.settings && typeof s.settings === 'object' ? s.settings : {});
+    out.settings.ai = Object.assign({ provider: 'gemini', model: 'gemini-2.5-flash', baseUrl: '', key: '', remember: true, consent: false }, out.settings.ai || {});
     var ids = {};
     (Array.isArray(s.friends) ? s.friends : []).forEach(function (f) {
       var clean = sanitizeFriend(f);
       if (clean && !ids[clean.id]) { ids[clean.id] = true; out.friends.push(clean); }
     });
+    out.style = sanitizeStyle(s.style);
     var mids = {};
     (Array.isArray(s.messages) ? s.messages : []).forEach(function (m) {
       var clean = sanitizeMessage(m);
@@ -438,6 +557,125 @@
     };
   }
 
+  /* ---------- التحليل والملخصات ---------- */
+
+  function saveAnalysis(friendId, analysis) {
+    var f = getFriend(friendId);
+    if (!f) throw StoreError('not-found', 'الصديق مش موجود.');
+    f.analysis = sanitizeAnalysis(analysis);
+    f.updatedAt = nowISO();
+    commit();
+    return f.analysis;
+  }
+
+  function clearAnalysis(friendId) {
+    var f = getFriend(friendId);
+    if (!f) return false;
+    f.analysis = null;
+    f.updatedAt = nowISO();
+    commit();
+    return true;
+  }
+
+  function setQuestionAnswered(friendId, index, answered) {
+    var f = getFriend(friendId);
+    if (!f || !f.analysis || !f.analysis.questions[index]) return false;
+    f.analysis.questions[index].answered = !!answered;
+    f.updatedAt = nowISO();
+    commit();
+    return true;
+  }
+
+  function saveMessageSummary(messageId, text, model) {
+    var m = getMessage(messageId);
+    if (!m) throw StoreError('not-found', 'الرسالة مش موجودة.');
+    m.summary = sanitizeSummary({ text: text, model: model, generatedAt: nowISO() });
+    m.updatedAt = nowISO();
+    commit();
+    return m.summary;
+  }
+
+  function clearMessageSummary(messageId) {
+    var m = getMessage(messageId);
+    if (!m) return false;
+    m.summary = null;
+    m.updatedAt = nowISO();
+    commit();
+    return true;
+  }
+
+  function aiSettings() {
+    return getState().settings.ai;
+  }
+
+  function setAISettings(patch) {
+    var ai = getState().settings.ai;
+    Object.keys(patch || {}).forEach(function (k) { ai[k] = patch[k]; });
+    commit();
+    return ai;
+  }
+
+  function getStyle() { return getState().style; }
+
+  function saveStyle(style) {
+    init();
+    state.style = sanitizeStyle(style);
+    commit();
+    return state.style;
+  }
+
+  function clearStyle() {
+    init();
+    state.style = null;
+    commit();
+  }
+
+  function toggleStyleSample(messageId, excluded) {
+    var st = getState().style;
+    if (!st) return false;
+    var set = {};
+    st.excluded.forEach(function (id) { set[id] = true; });
+    if (excluded) set[messageId] = true; else delete set[messageId];
+    st.excluded = Object.keys(set);
+    commit();
+    return true;
+  }
+
+  function styleSamples() {
+    var st = getState().style;
+    var ex = {};
+    if (st) st.excluded.forEach(function (id) { ex[id] = true; });
+    return getState().messages.filter(function (m) { return m.dir === 'out' && !ex[m.id]; })
+      .sort(compareMessages);
+  }
+
+  function saveRelationship(friendId, rel) {
+    var f = getFriend(friendId);
+    if (!f) throw StoreError('not-found', 'الصديق مش موجود.');
+    f.relationship = sanitizeRelationship(rel);
+    f.updatedAt = nowISO();
+    commit();
+    return f.relationship;
+  }
+
+  function addIllustration(friendId, item) {
+    var f = getFriend(friendId);
+    if (!f) throw StoreError('not-found', 'الصديق مش موجود.');
+    f.illustrations = sanitizeIllustrations((f.illustrations || []).concat([item]));
+    f.updatedAt = nowISO();
+    commit();
+    return f.illustrations;
+  }
+
+  function removeIllustration(friendId, imageId) {
+    var f = getFriend(friendId);
+    if (!f) return false;
+    f.illustrations = (f.illustrations || []).filter(function (x) { return x.id !== imageId; });
+    f.updatedAt = nowISO();
+    commit();
+    return true;
+  }
+
   /* ---------- تصدير واستيراد ---------- */
 
   function exportData() {
@@ -448,7 +686,12 @@
       exportedAt: nowISO(),
       friends: s.friends,
       messages: s.messages,
-      settings: s.settings
+      style: s.style,
+      settings: (function () {
+        var st = JSON.parse(JSON.stringify(s.settings));
+        if (st.ai) { st.ai.key = ''; }
+        return st;
+      })()
     }, null, 2);
   }
 
@@ -476,6 +719,7 @@
     } else {
       state.friends = incoming.friends;
       state.messages = incoming.messages;
+      if (incoming.style) state.style = sanitizeStyle(incoming.style);
     }
     commit();
     return { friends: state.friends.length, messages: state.messages.length };
@@ -588,6 +832,21 @@
     loadDemo: loadDemo,
     clearDemo: clearDemo,
     setSetting: setSetting,
+    saveAnalysis: saveAnalysis,
+    clearAnalysis: clearAnalysis,
+    setQuestionAnswered: setQuestionAnswered,
+    saveMessageSummary: saveMessageSummary,
+    clearMessageSummary: clearMessageSummary,
+    aiSettings: aiSettings,
+    getStyle: getStyle,
+    saveStyle: saveStyle,
+    clearStyle: clearStyle,
+    toggleStyleSample: toggleStyleSample,
+    styleSamples: styleSamples,
+    saveRelationship: saveRelationship,
+    addIllustration: addIllustration,
+    removeIllustration: removeIllustration,
+    setAISettings: setAISettings,
     uid: uid,
     norm: norm,
     similarity: similarity,

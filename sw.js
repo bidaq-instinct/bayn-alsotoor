@@ -1,6 +1,6 @@
 /* بين السطور — عمل بدون إنترنت. الشبكة أولًا، والكاش كخطة بديلة. */
-var CACHE = 'bayn-v4';
-var ASSETS = ['./', './index.html', './styles.css?v=4', './store.js?v=4', './app.js?v=4', './ai.js?v=4', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+var CACHE = 'bayn-v5';
+var ASSETS = ['./', './index.html', './styles.css?v=5', './store.js?v=5', './app.js?v=5', './ai.js?v=5', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
